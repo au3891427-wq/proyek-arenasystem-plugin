@@ -670,6 +670,10 @@ final class ClassAbilityListener implements Listener {
         String className = state.selectedClasses.getOrDefault(player.getUniqueId(), "knight").toLowerCase();
         switch (action) {
             case 1 -> {
+                if ("spinstriker".equals(className)) {
+                    if (this.plugin.spinStrikerListener != null) this.plugin.spinStrikerListener.deployOffhandDisk(player);
+                    break;
+                }
                 String skill = this.primarySkill(className);
                 if (skill != null) {
                     this.activate(player, state, skill, this.primarySkillMaterial(className));

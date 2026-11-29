@@ -10,6 +10,7 @@ import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.messaging.PluginMessageListener;
+import org.bukkit.inventory.EquipmentSlot;
 
 /**
  * Receives the semantic skill-input packet sent by the ArenaSystem Fabric client.
@@ -19,6 +20,8 @@ import org.bukkit.plugin.messaging.PluginMessageListener;
 final class SpinStrikerInputChannel implements PluginMessageListener, Listener {
     static final String CHANNEL = "arenasystem:spinstriker_input";
     private static final int INPUT_USE_HELD_SKILL = 1;
+    private static final int INPUT_MAIN_HAND = 0;
+    private static final int INPUT_OFF_HAND = 1;
     private static final long MIN_INPUT_INTERVAL_NANOS = 80_000_000L;
 
     private final ArenaSystemPlugin plugin;
@@ -35,12 +38,13 @@ final class SpinStrikerInputChannel implements PluginMessageListener, Listener {
         if (!CHANNEL.equals(channel)
             || player == null
             || message == null
-            || message.length != 1
-            || Byte.toUnsignedInt(message[0]) != INPUT_USE_HELD_SKILL) {
+            || message.length != 2 || Byte.toUnsignedInt(message[0]) != INPUT_USE_HELD_SKILL
+            || (Byte.toUnsignedInt(message[1]) != INPUT_MAIN_HAND && Byte.toUnsignedInt(message[1]) != INPUT_OFF_HAND)) {
             return;
         }
 
-        Runnable dispatch = () -> this.dispatchInput(player);
+        EquipmentSlot selectedHand = Byte.toUnsignedInt(message[1]) == INPUT_OFF_HAND ? EquipmentSlot.OFF_HAND : EquipmentSlot.HAND;
+        Runnable dispatch = () -> this.dispatchInput(player, selectedHand);
         if (Bukkit.isPrimaryThread()) {
             dispatch.run();
         } else {
@@ -48,7 +52,7 @@ final class SpinStrikerInputChannel implements PluginMessageListener, Listener {
         }
     }
 
-    private void dispatchInput(Player player) {
+    private void dispatchInput(Player player, EquipmentSlot selectedHand) {
         if (!player.isOnline() || player.isDead()) {
             return;
         }
@@ -61,7 +65,7 @@ final class SpinStrikerInputChannel implements PluginMessageListener, Listener {
 
         SpinStrikerListener listener = this.plugin.spinStrikerListener;
         if (listener != null) {
-            listener.handleClientInput(player);
+            listener.handleClientInput(player, selectedHand);
         }
     }
 

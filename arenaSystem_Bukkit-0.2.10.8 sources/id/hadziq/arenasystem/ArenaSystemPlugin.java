@@ -4391,9 +4391,9 @@ public final class ArenaSystemPlugin extends JavaPlugin implements Listener {
                 player.getInventory().setItem(0, SpinStrikerListener.createItem(
                     this,
                     "disk_thrower",
-                    Material.MUSIC_DISC_5,
+                    Material.PAPER,
                     ChatColor.AQUA + "Disk Thrower",
-                    "Lempar disk yang menembus lawan, memantul, lalu kembali ke slot asal",
+                    "Throwing Disk 3D dari main-hand/off-hand; menembus lawan, memantul, lalu kembali ke tangan asal",
                     "4 damage | Jangkauan keluar maks. 18 blok | Maks. 2 pantulan | Jeda 1,15 detik"
                 ));
                 player.getInventory().setItem(2, SpinStrikerListener.createItem(
@@ -4811,12 +4811,12 @@ public final class ArenaSystemPlugin extends JavaPlugin implements Listener {
                 "Skill: Dynamite Burst + Blast Mine"
             );
             case "spinstriker" -> this.classMenuItem(
-                Material.MUSIC_DISC_5,
+                Material.PAPER,
                 ChatColor.AQUA + "SpinStriker",
                 "Petarung jarak menengah yang mengandalkan pantulan",
                 "20 HP | Full leather | Attack Speed 4.0",
                 "Disk Thrower 4 damage | Jarak total maks. 18 blok",
-                "Skill: Dual Beheaded + Vacuum Disk",
+                "Skill 1: Off-hand Deployment | Skill 2: Dual Beheaded + Vacuum Disk",
                 "Passive: Momentum — hit disk mempercepat lemparan berikutnya"
             );
             default -> this.classMenuItem(
@@ -4843,7 +4843,7 @@ public final class ArenaSystemPlugin extends JavaPlugin implements Listener {
             meta.setLore(lines);
             item.setItemMeta(meta);
         }
-
+        if (name.contains("SpinStriker")) SpinStrikerListener.applyThrowingDiskModel(item);
         return item;
     }
 
