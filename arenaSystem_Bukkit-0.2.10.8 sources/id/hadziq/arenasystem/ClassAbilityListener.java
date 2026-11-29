@@ -278,7 +278,7 @@ final class ClassAbilityListener implements Listener {
                     )
                  {
                     double distanceSquared = target.getLocation().distanceSquared(center);
-                    if (!(distanceSquared > radiusSquared)) {
+                    if (!(distanceSquared > radiusSquared) && this.hasDemomanBlastLineOfSight(center, target)) {
                         double distance = Math.sqrt(distanceSquared);
                         double falloff = Math.max(0.18, 1.0 - distance / radius);
                         double damage = maximumDamage * falloff;
@@ -341,6 +341,24 @@ final class ClassAbilityListener implements Listener {
                 }
             }
         }
+    }
+
+    private boolean hasDemomanBlastLineOfSight(Location center, Player target) {
+        Location start = center.clone().add(0.0, 0.25, 0.0);
+        Location end = target.getLocation().add(0.0, 0.9, 0.0);
+        Vector direction = end.toVector().subtract(start.toVector());
+        double distance = direction.length();
+        if (distance < 0.1) {
+            return true;
+        }
+
+        return center.getWorld().rayTraceBlocks(
+            start,
+            direction.normalize(),
+            distance,
+            org.bukkit.FluidCollisionMode.NEVER,
+            true
+        ) == null;
     }
 
     private boolean placeDemomanMine(Player player, MatchState state) {
@@ -1205,11 +1223,7 @@ final class ClassAbilityListener implements Listener {
             }
         }
 
-        for (ClassAbilityListener.DemomanMine mine : this.demomanMines.values()) {
-            if (mine.marker() != null && mine.marker().isValid() && !mine.ownerId().equals(viewer.getUniqueId())) {
-                viewer.hideEntity(this.plugin, mine.marker());
-            }
-        }
+
     }
 
     private MatchState activeTdmMatch(Player player) {
@@ -1733,7 +1747,7 @@ final class ClassAbilityListener implements Listener {
                             side,
                             this.launched,
                             3.5,
-                            4.8,
+                            5.2,
                             ClassAbilityListener.DemomanBlastType.DYNAMITE_BURST
                         );
                         this.launched++;
@@ -2131,7 +2145,8 @@ final class ClassAbilityListener implements Listener {
 
         for (Player target : player.getWorld().getPlayers()) {
             if (this.isEnemy(player, target, state)
-                && !(target.getLocation().distanceSquared(player.getLocation()) > 25.0)) {
+                && !(target.getLocation().distanceSquared(player.getLocation()) > 25.0)
+                && player.hasLineOfSight(target)) {
                 if (this.vanishedPlayers.contains(target.getUniqueId())) {
                     this.endVanish(target);
                 }
@@ -2201,14 +2216,14 @@ final class ClassAbilityListener implements Listener {
             player.sendMessage(ChatColor.YELLOW + "Pinning Shot membutuhkan minimal 1 panah.");
             return false;
         } else {
-            long armedUntil = now + 10000L;
+            long armedUntil = now + 15000L;
             this.archerPinningReady.put(playerId, armedUntil);
             player.getWorld().spawnParticle(Particle.SNOWFLAKE, player.getEyeLocation(), 12, 0.18, 0.18, 0.18, 0.015);
             player.getWorld().playSound(player.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 0.8F, 1.3F);
             int cooldown = this.cooldownSeconds("archer_pinning_shot");
             player.sendMessage(
                 ChatColor.GREEN
-                    + "Pinning Shot siap: lepaskan satu panah dalam 10 detik. Cooldown "
+                    + "Pinning Shot siap: lepaskan satu panah dalam 15 detik. Cooldown "
                     + cooldown
                     + " detik dimulai setelah panah dilepaskan."
             );
@@ -2223,7 +2238,7 @@ final class ClassAbilityListener implements Listener {
                         }
                     }
                 }
-            }, 200L);
+            }, 300L);
             return true;
         }
     }
