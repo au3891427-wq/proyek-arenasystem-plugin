@@ -50,7 +50,6 @@ final class ClassPassiveManager implements Listener {
     private static final double SHADOW_VEIL_BONUS_DAMAGE = 1.2;
     private static final long SHADOW_VEIL_MISSED_SWING_MILLIS = 450L;
     private static final int NINJA_FOLLOWUP_ATTACKS = 5;
-    private static final double NINJA_FOLLOWUP_ATTACK_SPEED = 20.0;
     private static final long ARCHER_STEADY_AIM_REQUIRED_MILLIS = 1000L;
     private static final long TRACKED_PROJECTILE_LIFETIME_MILLIS = 30000L;
     private static final double ARCHER_STEADY_AIM_DAMAGE = 1.1;
@@ -70,6 +69,7 @@ final class ClassPassiveManager implements Listener {
     private final Map<UUID, ClassPassiveManager.TrackedShot> archerSteadyAimShots = new HashMap<>();
     private final Map<UUID, ClassPassiveManager.TrackedShot> sniperPrecisionShots = new HashMap<>();
     private final Map<UUID, ClassPassiveManager.NinjaFollowupBoost> ninjaFollowupBoosts = new HashMap<>();
+    private final Map<UUID, Long> boxerRapidJabReductionReadyAt = new HashMap<>();
     private final BukkitTask synchronizationTask;
 
     ClassPassiveManager(ArenaSystemPlugin plugin) {
@@ -80,6 +80,8 @@ final class ClassPassiveManager implements Listener {
     private void tick() {
         this.synchronizeActivePlayers();
         this.cleanupTrackedProjectiles();
+        long now = System.currentTimeMillis();
+        this.ninjaFollowupBoosts.entrySet().removeIf(entry -> entry.getValue().expiresAtMillis() <= now);
         this.tickNinjaShadowVeil();
     }
 
@@ -325,7 +327,9 @@ final class ClassPassiveManager implements Listener {
                             && sniperShot.origin() != null
                             && sniperShot.origin().getWorld() != null
                             && sniperShot.origin().getWorld().equals(target.getWorld())
-                            && sniperShot.origin().distanceSquared(target.getLocation()) >= 256.0) {
+                            && sniperShot.origin().distanceSquared(target.getLocation()) >= 256.0
+                            && (this.plugin.classAbilityListener == null
+                                || !this.plugin.classAbilityListener.isFocusedProjectile(arrow))) {
                             event.setDamage(event.getDamage() * 1.1);
                             attacker.sendActionBar(ChatColor.AQUA + "PRECISION: +10% long-range damage");
                         }
@@ -353,20 +357,35 @@ final class ClassPassiveManager implements Listener {
                             attackerState.resetCounter("rhythm.landed_jabs");
                             event.setDamage(event.getDamage() * 1.2);
                             attacker.sendActionBar(ChatColor.LIGHT_PURPLE + "RHYTHM! JAB KETIGA +20% DAMAGE");
-                            long reduced = this.plugin.classAbilityListener == null
-                                ? 0L
-                                : this.plugin
-                                    .classAbilityListener
-                                    .reduceSkillCooldown(
-                                        attacker,
-                                        this.plugin.matches.get(attackerState.arenaName().toLowerCase(Locale.ROOT)),
-                                        "boxer_rapid_jab",
-                                        5000L
+
+                            MatchState match = this.plugin.matches.get(attackerState.arenaName().toLowerCase(Locale.ROOT));
+                            Map<String, Long> cooldowns = match == null
+                                ? null
+                                : match.abilityCooldowns.get(attacker.getUniqueId());
+                            Long readyAt = cooldowns == null ? null : cooldowns.get("boxer_rapid_jab");
+                            Long alreadyReducedUntil = this.boxerRapidJabReductionReadyAt.get(attacker.getUniqueId());
+                            if (readyAt != null && readyAt > now
+                                && (alreadyReducedUntil == null || readyAt > alreadyReducedUntil)) {
+                                long reduced = this.plugin.classAbilityListener == null
+                                    ? 0L
+                                    : this.plugin.classAbilityListener.reduceSkillCooldown(
+                                        attacker, match, "boxer_rapid_jab", 5000L
                                     );
-                            if (reduced > 0L) {
-                                attacker.sendMessage(
-                                    ChatColor.LIGHT_PURPLE + "Rhythm: cooldown Skill 1 berkurang 5 detik."
-                                );
+                                if (reduced > 0L) {
+                                    Map<String, Long> updatedCooldowns = match.abilityCooldowns.get(attacker.getUniqueId());
+                                    Long updatedReadyAt = updatedCooldowns == null
+                                        ? null
+                                        : updatedCooldowns.get("boxer_rapid_jab");
+                                    this.boxerRapidJabReductionReadyAt.put(
+                                        attacker.getUniqueId(),
+                                        updatedReadyAt == null ? readyAt : updatedReadyAt
+                                    );
+                                    attacker.sendMessage(
+                                        ChatColor.LIGHT_PURPLE + "Rhythm: cooldown Skill 1 berkurang maksimal 5 detik untuk siklus ini."
+                                    );
+                                }
+                            } else if (readyAt == null || readyAt <= now) {
+                                this.boxerRapidJabReductionReadyAt.remove(attacker.getUniqueId());
                             }
 
                             attacker.getWorld()
@@ -453,6 +472,18 @@ final class ClassPassiveManager implements Listener {
                     attacker.sendMessage(ChatColor.GREEN + "Shadow Veil: Ambush berhasil! Damage serangan +20%.");
                 }
 
+                if (!ambushTriggered && event.getDamager() == attacker && event.getCause() == DamageCause.ENTITY_ATTACK) {
+                    ClassPassiveManager.NinjaFollowupBoost boost = this.ninjaFollowupBoosts.get(attacker.getUniqueId());
+                    if (boost != null) {
+                        if (boost.expiresAtMillis() <= now || !boost.arenaName().equalsIgnoreCase(attackerState.arenaName())) {
+                            this.clearNinjaFollowupBoost(attacker.getUniqueId(), attacker);
+                        } else if (boost.attacksRemaining() > 0) {
+                            event.setDamage(event.getDamage() * 1.15);
+                            attacker.sendActionBar(ChatColor.DARK_GREEN + "FOLLOW-UP: +15% melee damage");
+                        }
+                    }
+                }
+
                 this.recordShadowVeilActivity(attacker, attackerState, now, "attack");
                 if (ambushTriggered) {
                     attackerState.setFlag("shadow_veil.followup_trigger_pending", true);
@@ -476,12 +507,13 @@ final class ClassPassiveManager implements Listener {
             if (state != null
                 && state.passiveId() == ClassPassiveManager.PassiveId.SHADOW_VEIL
                 && this.areOpponentsInSameMatch(attacker, target)) {
+                boolean directMelee = event.getDamager() == attacker && event.getCause() == DamageCause.ENTITY_ATTACK;
                 if (state.flag("shadow_veil.followup_trigger_pending")) {
                     state.setFlag("shadow_veil.followup_trigger_pending", false);
-                    if (!event.isCancelled() && event.getFinalDamage() > 0.0) {
+                    if (directMelee && !event.isCancelled() && event.getFinalDamage() > 0.0) {
                         this.activateNinjaFollowupBoost(attacker, state);
                     }
-                } else if (!event.isCancelled() && !(event.getFinalDamage() <= 0.0)) {
+                } else if (directMelee && !event.isCancelled() && event.getFinalDamage() > 0.0) {
                     this.consumeNinjaFollowupHit(attacker, state);
                 }
             }
@@ -489,54 +521,41 @@ final class ClassPassiveManager implements Listener {
     }
 
     private void activateNinjaFollowupBoost(Player player, ClassPassiveManager.PlayerPassiveState state) {
-        AttributeInstance attackSpeed = player.getAttribute(Attribute.ATTACK_SPEED);
-        if (attackSpeed != null) {
-            UUID playerId = player.getUniqueId();
-            ClassPassiveManager.NinjaFollowupBoost current = this.ninjaFollowupBoosts.get(playerId);
-            double originalBase = current == null ? attackSpeed.getBaseValue() : current.originalBaseAttackSpeed();
-            this.ninjaFollowupBoosts
-                .put(playerId, new ClassPassiveManager.NinjaFollowupBoost(state.arenaName(), originalBase, 5));
-            attackSpeed.setBaseValue(20.0);
-            player.sendActionBar(ChatColor.DARK_GREEN + "SHADOW VEIL FOLLOW-UP — 5 landed hits boosted");
-        }
+        long expiresAt = System.currentTimeMillis() + 4000L;
+        this.ninjaFollowupBoosts.put(
+            player.getUniqueId(),
+            new ClassPassiveManager.NinjaFollowupBoost(state.arenaName(), 5, expiresAt)
+        );
+        player.sendActionBar(ChatColor.DARK_GREEN + "SHADOW VEIL FOLLOW-UP — +15% damage untuk 5 melee hit / 4 detik");
     }
 
     private void consumeNinjaFollowupHit(Player player, ClassPassiveManager.PlayerPassiveState state) {
         UUID playerId = player.getUniqueId();
         ClassPassiveManager.NinjaFollowupBoost boost = this.ninjaFollowupBoosts.get(playerId);
-        if (boost != null) {
-            if (!boost.arenaName().equalsIgnoreCase(state.arenaName())) {
-                this.clearNinjaFollowupBoost(playerId, player);
-            } else {
-                int remaining = boost.attacksRemaining() - 1;
-                if (remaining <= 0) {
-                    this.clearNinjaFollowupBoost(playerId, player);
-                    player.sendActionBar(ChatColor.GRAY + "FOLLOW-UP selesai — attack speed normal");
-                } else {
-                    this.ninjaFollowupBoosts
-                        .put(
-                            playerId,
-                            new ClassPassiveManager.NinjaFollowupBoost(
-                                boost.arenaName(), boost.originalBaseAttackSpeed(), remaining
-                            )
-                        );
-                    player.sendActionBar(ChatColor.DARK_GREEN + "FOLLOW-UP: " + remaining + "/5 hit tersisa");
-                }
-            }
+        if (boost == null) {
+            return;
+        }
+        if (boost.expiresAtMillis() <= System.currentTimeMillis()
+            || !boost.arenaName().equalsIgnoreCase(state.arenaName())) {
+            this.clearNinjaFollowupBoost(playerId, player);
+            return;
+        }
+
+        int remaining = boost.attacksRemaining() - 1;
+        if (remaining <= 0) {
+            this.clearNinjaFollowupBoost(playerId, player);
+            player.sendActionBar(ChatColor.GRAY + "FOLLOW-UP selesai");
+        } else {
+            this.ninjaFollowupBoosts.put(
+                playerId,
+                new ClassPassiveManager.NinjaFollowupBoost(boost.arenaName(), remaining, boost.expiresAtMillis())
+            );
+            player.sendActionBar(ChatColor.DARK_GREEN + "FOLLOW-UP: " + remaining + "/5 hit tersisa");
         }
     }
 
     private void clearNinjaFollowupBoost(UUID playerId, Player playerOverride) {
-        ClassPassiveManager.NinjaFollowupBoost boost = this.ninjaFollowupBoosts.remove(playerId);
-        if (boost != null) {
-            Player player = playerOverride != null ? playerOverride : Bukkit.getPlayer(playerId);
-            if (player != null) {
-                AttributeInstance attackSpeed = player.getAttribute(Attribute.ATTACK_SPEED);
-                if (attackSpeed != null) {
-                    attackSpeed.setBaseValue(boost.originalBaseAttackSpeed());
-                }
-            }
-        }
+        this.ninjaFollowupBoosts.remove(playerId);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -679,6 +698,7 @@ final class ClassPassiveManager implements Listener {
     private void clearPlayer(UUID playerId, Player playerOverride) {
         if (playerId != null) {
             this.clearNinjaFollowupBoost(playerId, playerOverride);
+            this.boxerRapidJabReductionReadyAt.remove(playerId);
             ClassPassiveManager.PlayerPassiveState removed = this.playerStates.remove(playerId);
             if (removed != null) {
                 this.archerSteadyAimShots.entrySet().removeIf(entry -> entry.getValue().shooterId().equals(playerId));
@@ -755,6 +775,7 @@ final class ClassPassiveManager implements Listener {
         this.archerSteadyAimShots.clear();
         this.sniperPrecisionShots.clear();
         this.ninjaFollowupBoosts.clear();
+        this.boxerRapidJabReductionReadyAt.clear();
     }
 
     static {
@@ -815,11 +836,18 @@ final class ClassPassiveManager implements Listener {
             "Demolition Expert",
             "Ketahanan terhadap efek ledakan milik sendiri."
         );
+        register(
+            definitions,
+            "spinstriker",
+            ClassPassiveManager.PassiveId.MOMENTUM,
+            "Momentum",
+            "Hit langsung Disk Thrower memberi hingga 2 stack untuk mempercepat lemparan berikutnya."
+        );
         DEFINITIONS = Collections.unmodifiableMap(definitions);
     }
 
     // $VF: Compiled from ClassPassiveManager.java
-    private record NinjaFollowupBoost(String arenaName, double originalBaseAttackSpeed, int attacksRemaining) {
+    private record NinjaFollowupBoost(String arenaName, int attacksRemaining, long expiresAtMillis) {
     }
 
     // $VF: Compiled from ClassPassiveManager.java
@@ -837,7 +865,8 @@ final class ClassPassiveManager implements Listener {
         EXECUTIONER,
         SHADOW_VEIL,
         RHYTHM,
-        DEMOLITION_EXPERT;
+        DEMOLITION_EXPERT,
+        MOMENTUM;
     }
 
     // $VF: Compiled from ClassPassiveManager.java
