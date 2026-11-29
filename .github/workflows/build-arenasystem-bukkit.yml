@@ -1,0 +1,37 @@
+name: Build ArenaSystem Bukkit
+
+on:
+  push:
+    branches:
+      - work/spinstriker-balancing-0.2.10.9
+    paths:
+      - "arenaSystem_Bukkit-0.2.10.8 sources/**"
+      - ".github/workflows/build-arenasystem-bukkit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Temurin JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Build plugin
+        run: mvn --batch-mode --no-transfer-progress -f "arenaSystem_Bukkit-0.2.10.8 sources/pom.xml" clean package
+
+      - name: Upload plugin JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: arenaSystem_Bukkit-0.2.10.9
+          path: "arenaSystem_Bukkit-0.2.10.8 sources/target/arenaSystem_Bukkit-0.2.10.9.jar"
+          if-no-files-found: error
