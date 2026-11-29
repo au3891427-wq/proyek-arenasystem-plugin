@@ -84,7 +84,7 @@ final class SpinStrikerListener implements Listener {
         if (meta != null) {
             meta.setDisplayName(displayName);
             List<String> lines = new ArrayList<>();
-            lines.add(ChatColor.YELLOW + "Klik kanan untuk menggunakan");
+            lines.add(ChatColor.YELLOW + "Gunakan tombol Use ArenaSystem Skill (atur di Controls)");
             for (String line : lore) {
                 lines.add(ChatColor.GRAY + line);
             }
@@ -101,22 +101,29 @@ final class SpinStrikerListener implements Listener {
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
-    public void onSpinStrikerUse(PlayerInteractEvent event) {
-        if (event.getHand() == null || event.getHand().name().equals("OFF_HAND")) {
-            return;
-        }
-        if (event.getAction().name().contains("LEFT_CLICK")) {
+    public void onSpinStrikerVanillaUse(PlayerInteractEvent event) {
+        if (!event.getAction().name().startsWith("RIGHT_CLICK")) {
             return;
         }
 
-        Player player = event.getPlayer();
-        ItemStack item = event.getItem();
-        String itemId = this.readItemId(item);
+        // SpinStriker abilities are activated only by the Fabric client input packet.
+        // Cancel vanilla use so a right-click cannot also insert/use the disc item.
+        if (this.readItemId(event.getItem()) != null) {
+            event.setCancelled(true);
+        }
+    }
+
+    void handleClientInput(Player player) {
+        if (player == null || !player.isOnline() || player.isDead()) {
+            return;
+        }
+
+        ItemStack heldItem = player.getInventory().getItemInMainHand();
+        String itemId = this.readItemId(heldItem);
         if (itemId == null) {
             return;
         }
 
-        event.setCancelled(true);
         MatchState state = this.activeSpinStrikerMatch(player);
         if (state == null) {
             player.sendActionBar(ChatColor.RED + "Disk hanya dapat digunakan oleh SpinStriker saat TDM.");
