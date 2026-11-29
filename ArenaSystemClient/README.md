@@ -7,7 +7,7 @@ Fabric client module for ArenaSystem, targeting Minecraft 26.3 and Java 25.
 - Mod ID: arstm_client0qb201
 - Legacy alias: arenasystem_assassin_dagger (provided for old dependency compatibility)
 - Display name: **ArenaSystem Client**
-- Client version: **0.1.5**
+- Client version: **0.2.1**
 
 Install only one ArenaSystem client JAR in the mods directory. Do not keep old and new JARs side by side.
 
@@ -21,8 +21,10 @@ Install only one ArenaSystem client JAR in the mods directory. Do not keep old a
 - Resolves the installed client JAR by Mod ID, then stages ArenaSystem_Client-<version>.jar.
 - Windows shutdown helper with verified backup and rollback.
 
-The client module currently provides the handshake and updater foundation. Dagger rendering,
-animations, and input handling are not implemented in this module yet.
+The client module provides the companion handshake, verified updater, and rebindable ArenaSystem skill key.
+The key sends a semantic client-to-server input packet on arenasystem:spinstriker_input when the server supports it.
+The Paper plugin validates the current held item and match before activating a SpinStriker ability. The key also
+retains vanilla item-use compatibility for other ArenaSystem classes and older server builds.
 
 ## Build
 
