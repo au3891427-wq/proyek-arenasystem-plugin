@@ -28,7 +28,6 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerVelocityEvent;
-import org.bukkit.inventory.ItemDisplayTransform;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
@@ -311,7 +310,7 @@ final class SpinStrikerListener implements Listener {
     ) {
         ItemDisplay display = origin.getWorld().spawn(origin, ItemDisplay.class, entity -> {
             entity.setItemStack(new ItemStack(Material.MUSIC_DISC_5));
-            entity.setItemDisplayTransform(ItemDisplayTransform.FIXED);
+            entity.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
             entity.setBillboard(Display.Billboard.FIXED);
             entity.setInvulnerable(true);
             entity.setGlowing(false);
