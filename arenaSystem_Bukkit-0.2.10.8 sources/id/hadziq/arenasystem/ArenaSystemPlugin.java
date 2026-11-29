@@ -4379,8 +4379,8 @@ public final class ArenaSystemPlugin extends JavaPlugin implements Listener {
                     "disk_thrower",
                     Material.MUSIC_DISC_5,
                     ChatColor.AQUA + "Disk Thrower",
-                    "Lempar disk yang dapat memantul",
-                    "4 damage | Jarak total maks. 18 blok | Jeda 1,15 detik"
+                    "Lempar disk yang menembus lawan, memantul, lalu kembali ke slot asal",
+                    "4 damage | Jangkauan keluar maks. 18 blok | Maks. 2 pantulan | Jeda 1,15 detik"
                 ));
                 player.getInventory().setItem(2, SpinStrikerListener.createItem(
                     this,
