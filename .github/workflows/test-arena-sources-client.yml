@@ -1,0 +1,59 @@
+name: Test ArenaSystem Sources Client
+
+on:
+  push:
+    branches:
+      - sources
+    paths:
+      - "ArenaSystem-Sources-0.2.10.16/ArenaSystemClient/**"
+      - "ArenaSystem-Sources-0.2.10.16/arenaSystem_client-0.2.16 sources/**"
+      - ".github/workflows/test-arena-sources-client.yml"
+  pull_request:
+    paths:
+      - "ArenaSystem-Sources-0.2.10.16/ArenaSystemClient/**"
+      - "ArenaSystem-Sources-0.2.10.16/arenaSystem_client-0.2.16 sources/**"
+      - ".github/workflows/test-arena-sources-client.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.9.3"
+
+      - name: Build source snapshot client
+        working-directory: ArenaSystem-Sources-0.2.10.16/ArenaSystemClient
+        run: gradle --no-daemon clean build
+
+      - name: Test companion handshake binary protocol
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $root = "ArenaSystem-Sources-0.2.10.16"
+          $source = Join-Path $root "arenaSystem_client-0.2.16 sources/id/hadziq/arenasystem/client/CompanionHandshakeProtocol.java"
+          $test = Join-Path $root "ArenaSystemClient/tools/TestCompanionHandshakeProtocol.java"
+          $testDir = Join-Path $env:RUNNER_TEMP "arenasystem-sources-handshake-test"
+          New-Item -ItemType Directory -Force -Path $testDir | Out-Null
+          & javac -d $testDir $source $test
+          if ($LASTEXITCODE -ne 0) { throw "Could not compile handshake protocol test." }
+          & java -cp $testDir id.hadziq.arenasystem.client.TestCompanionHandshakeProtocol
+          if ($LASTEXITCODE -ne 0) { throw "Handshake protocol test failed." }
+
+      - name: Upload client artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: arenasystem-sources-client
+          path: ArenaSystem-Sources-0.2.10.16/ArenaSystemClient/build/libs/ArenaSystem_Client-*.jar
+          if-no-files-found: error
