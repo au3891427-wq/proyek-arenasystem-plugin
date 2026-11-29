@@ -17,6 +17,8 @@ public final class TestRelicTeamLayout {
         verifySanctumGateAlignment();
         verifyAltarGateAccess();
         verifyGateOpenings();
+        verifySanctumGateWallCells();
+        verifyOuterSideRoutes();
         verifyRouteInputBounds();
         System.out.println("Relic Rush team layout, secret links, and connected route geometry tests passed.");
     }
@@ -222,6 +224,68 @@ public final class TestRelicTeamLayout {
                     throw new AssertionError("altar gate aperture is wider than the intended 5 blocks");
                 }
             }
+        }
+    }
+
+    private static void verifySanctumGateWallCells() {
+        assertPoints(
+            "2-team RED gate cells",
+            RelicRushRouteLayout.sanctumGateWallCells("red", 2, 48),
+            new int[][]{{-42, -1}, {-42, 0}, {-42, 1}}
+        );
+        assertPoints(
+            "3-team RED gate cells",
+            RelicRushRouteLayout.sanctumGateWallCells("red", 3, 48),
+            new int[][]{{-36, 20}, {-36, 21}, {-36, 22}}
+        );
+        assertPoints(
+            "3-team GREEN gate cells",
+            RelicRushRouteLayout.sanctumGateWallCells("green", 3, 48),
+            new int[][]{{-1, -42}, {0, -42}, {1, -42}}
+        );
+
+        for (int teamCount = 2; teamCount <= 4; teamCount++) {
+            for (String team : RelicTeamLayout.teamNames(teamCount)) {
+                List<RelicRushRouteLayout.Point> cells =
+                    RelicRushRouteLayout.sanctumGateWallCells(team, teamCount, 48);
+                if (cells.size() != 3) {
+                    throw new AssertionError(teamCount + "-team " + team + " gate must be three blocks wide");
+                }
+                for (RelicRushRouteLayout.Point cell : cells) {
+                    int[] spawn = RelicTeamLayout.offset(team, teamCount, 48);
+                    if (Math.max(Math.abs(cell.x() - spawn[0]), Math.abs(cell.z() - spawn[1])) != 6) {
+                        throw new AssertionError(teamCount + "-team " + team + " gate is not on the sanctum wall");
+                    }
+                }
+            }
+        }
+    }
+
+    private static void verifyOuterSideRoutes() {
+        for (int teamCount = 2; teamCount <= 4; teamCount++) {
+            long outerRingSegments = RelicRushRouteLayout.segments(teamCount, 48, 56).stream()
+                .filter(segment -> segment.type() == RelicRushRouteLayout.Type.CONTESTATION)
+                .filter(segment -> Math.abs(Math.hypot(
+                    segment.start().x(), segment.start().z()
+                ) - 38.0) <= 0.6)
+                .count();
+            if (outerRingSegments < 100) {
+                throw new AssertionError(
+                    teamCount + "-team side route ring is incomplete: " + outerRingSegments + " segments"
+                );
+            }
+        }
+    }
+
+    private static void assertPoints(
+        String label, List<RelicRushRouteLayout.Point> actual, int[][] expected
+    ) {
+        if (actual.size() != expected.length) {
+            throw new AssertionError(label + " expected " + expected.length + " cells but was " + actual.size());
+        }
+        for (int i = 0; i < expected.length; i++) {
+            assertPoint(label + "[" + i + "]", new int[]{actual.get(i).x(), actual.get(i).z()},
+                expected[i][0], expected[i][1]);
         }
     }
 

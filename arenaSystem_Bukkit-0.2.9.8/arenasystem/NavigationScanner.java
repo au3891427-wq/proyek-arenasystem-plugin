@@ -332,6 +332,7 @@ final class NavigationScanner {
             if (above != null
                 && !above.material.isAir()
                 && above.material.isSolid()
+                && above.material != Material.IRON_BARS
                 && !above.material.name().endsWith("_DOOR")) {
                 return false;
             }

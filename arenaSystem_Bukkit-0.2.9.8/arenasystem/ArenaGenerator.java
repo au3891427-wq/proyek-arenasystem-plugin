@@ -45,6 +45,8 @@ final class ArenaGenerator {
         if (relicRush) {
             clearRelicSpawnHeadroom(arena, terrain, edits, teamCount);
             clearRelicLaneHeadroom(world, arena, terrain, edits, teamCount);
+            // Rebuild fort walls after route clearance so spawn entries remain deliberate gates.
+            buildRelicSanctumWalls(world, arena, terrain, edits, teamCount);
             // Rebuild corridor walls after headroom cleanup; cleanup clears a 5x5 volume.
             buildRelicCorridorWalls(
                 world, arena, terrain, edits,
@@ -359,6 +361,61 @@ final class ArenaGenerator {
         for (RelicRushRouteLayout.Segment segment : segments) {
             paintRelicSegment(world, arena, terrain, edits, segment);
         }
+    }
+
+    private static void buildRelicSanctumWalls(
+        World world, ArenaData arena, TerrainProfile terrain, Map<BlockPos, BlockEdit> edits, int teamCount
+    ) {
+        for (String team : RelicTeamLayout.teamNames(teamCount)) {
+            int[] spawn = RelicTeamLayout.offset(team, teamCount, arena.spawnOffset);
+            Set<Long> gateCells = new HashSet<>();
+            for (RelicRushRouteLayout.Point point
+                : RelicRushRouteLayout.sanctumGateWallCells(team, teamCount, arena.spawnOffset)) {
+                gateCells.add(routeCellKey(point.x(), point.z()));
+            }
+
+            for (int dx = -6; dx <= 6; dx++) {
+                for (int dz = -6; dz <= 6; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != 6) {
+                        continue;
+                    }
+
+                    int x = spawn[0] + dx;
+                    int z = spawn[1] + dz;
+                    int baseY = terrain.heightAt(x, z) - arena.centerY;
+                    boolean gate = gateCells.contains(routeCellKey(x, z));
+
+                    for (int height = 1; height <= 6; height++) {
+                        Material material;
+                        if (gate && height <= 5) {
+                            material = Material.IRON_BARS;
+                        } else if (height == 6) {
+                            material = Material.CHISELED_STONE_BRICKS;
+                        } else if (height == 1 && Math.floorMod(dx + dz, 3) == 0) {
+                            material = relicTeamMaterial(team);
+                        } else {
+                            material = Math.floorMod(x * 7 + z * 11 + height, 5) == 0
+                                ? Material.MOSSY_STONE_BRICKS : Material.STONE_BRICKS;
+                        }
+                        addRelicStructureBlock(world, arena, edits, x, baseY + height, z, material);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void addRelicStructureBlock(
+        World world, ArenaData arena, Map<BlockPos, BlockEdit> edits,
+        int x, int relativeY, int z, Material material
+    ) {
+        Block block = world.getBlockAt(arena.centerX + x, arena.centerY + relativeY, arena.centerZ + z);
+        if (block.getState() instanceof TileState) {
+            throw new IllegalStateException(
+                "dinding sanctum menyentuh block entity pada "
+                    + (arena.centerX + x) + "," + (arena.centerY + relativeY) + "," + (arena.centerZ + z)
+            );
+        }
+        add(edits, x, relativeY, z, material);
     }
 
     private static void buildRelicCorridorWalls(

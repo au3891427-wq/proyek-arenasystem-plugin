@@ -50,9 +50,10 @@ final class RelicRushRouteLayout {
         } else {
             addMultiTeamRoutes(result, safeTeamCount, spawnOffset);
         }
-        // A secondary ring collects each team's two approaches and feeds four fair altar gates.
+        // Inner ring links altar approaches; the two outer rings provide cross-team flanking routes.
         addRing(result, Math.min(11, arenaRadius - 8), Type.ROTATION);
         addAltarGateSpurs(result);
+        addRing(result, Math.min(38, arenaRadius - 8), Type.CONTESTATION);
         addContestationRing(result, Math.min((int)Math.round(spawnOffset * 2.0 / 3.0), arenaRadius - 8));
 
         return List.copyOf(result);
@@ -138,6 +139,37 @@ final class RelicRushRouteLayout {
                 scale, outwardX, outwardZ, tangentX, tangentZ, Type.SECRET
             );
         }
+    }
+
+    /**
+     * Three iron-bar blocks form the spawn gate across the sanctum wall.
+     * They are removed by ArenaSystemPlugin when the live match begins.
+     */
+    static List<Point> sanctumGateWallCells(String team, int teamCount, int spawnOffset) {
+        int[] spawn = RelicTeamLayout.offset(team, teamCount, spawnOffset);
+        double length = Math.hypot(spawn[0], spawn[1]);
+        if (length == 0.0) {
+            throw new IllegalArgumentException("unknown team has no sanctum position");
+        }
+
+        double inwardX = -spawn[0] / length;
+        double inwardZ = -spawn[1] / length;
+        int gateX = spawn[0] + (int)Math.round(inwardX * 6.0);
+        int gateZ = spawn[1] + (int)Math.round(inwardZ * 6.0);
+        List<Point> result = new ArrayList<>(3);
+
+        if (Math.abs(inwardX) >= Math.abs(inwardZ)) {
+            int wallX = spawn[0] + Integer.signum((int)Math.round(inwardX)) * 6;
+            for (int offset = -1; offset <= 1; offset++) {
+                result.add(new Point(wallX, gateZ + offset));
+            }
+        } else {
+            int wallZ = spawn[1] + Integer.signum((int)Math.round(inwardZ)) * 6;
+            for (int offset = -1; offset <= 1; offset++) {
+                result.add(new Point(gateX + offset, wallZ));
+            }
+        }
+        return List.copyOf(result);
     }
 
     /**
