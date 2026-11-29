@@ -7,7 +7,7 @@ Fabric client module for ArenaSystem, targeting Minecraft 26.3 and Java 25.
 - Mod ID: arstm_client0qb201
 - Legacy alias: arenasystem_assassin_dagger (provided for old dependency compatibility)
 - Display name: **ArenaSystem Client**
-- Client version: **0.2.1**
+- Client version: **0.2.11**
 
 Install only one ArenaSystem client JAR in the mods directory. Do not keep old and new JARs side by side.
 
@@ -21,7 +21,11 @@ Install only one ArenaSystem client JAR in the mods directory. Do not keep old a
 - Resolves the installed client JAR by Mod ID, then stages ArenaSystem_Client-<version>.jar.
 - Windows shutdown helper with verified backup and rollback.
 
-The client module provides the companion handshake, verified updater, and rebindable ArenaSystem skill key.
+The build compiles the complete source tree in `../arenaSystem_client-0.2.10 sources`, including the companion handshake,
+verified updater, existing class-skill inputs, Assassin offhand input, and keybind chord configuration.
+
+SpinStriker item use is initiated only by the rebindable client skill-item key. The client sends a semantic
+`arenasystem:spinstriker_input` packet and does not invoke vanilla item use for SpinStriker items.
 The key sends a semantic client-to-server input packet on arenasystem:spinstriker_input when the server supports it.
 The Paper plugin validates the current held item and match before activating a SpinStriker ability. The key also
 retains vanilla item-use compatibility for other ArenaSystem classes and older server builds.
@@ -32,7 +36,7 @@ Requires JDK 25 and Gradle 9.8.0.
 
 Run: gradle --no-daemon clean build
 
-Output: build/libs/ArenaSystem_Client-<version>.jar.
+Output: build/libs/arenaSystem_client-<version>.jar.
 
 Fabric API is a required runtime dependency. The build compiles against Fabric API
 0.166.2+26.3, and the mod declares fabric-api as a required dependency.
