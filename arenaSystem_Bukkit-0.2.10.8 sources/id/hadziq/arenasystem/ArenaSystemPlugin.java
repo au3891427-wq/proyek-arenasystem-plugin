@@ -122,6 +122,7 @@ public final class ArenaSystemPlugin extends JavaPlugin implements Listener {
     ClassAbilityListener classAbilityListener;
     ClassPassiveManager classPassiveManager;
     SpinStrikerListener spinStrikerListener;
+    SpinStrikerInputChannel spinStrikerInputChannel;
     PluginUpdateNotifier updateNotifier;
     BukkitTask relicCarrierMovementTask;
     private final ConfigTransaction.ConfigAccess configAccess = new ConfigTransaction.ConfigAccess()    // $VF: Compiled from ArenaSystemPlugin.java
@@ -258,10 +259,11 @@ public final class ArenaSystemPlugin extends JavaPlugin implements Listener {
         this.classPassiveManager = new ClassPassiveManager(this);
         pm.registerEvents(this.classPassiveManager, this);
         this.spinStrikerListener = new SpinStrikerListener(this);
+        this.spinStrikerInputChannel = new SpinStrikerInputChannel(this);
         this.relicCarrierMovementTask = Bukkit.getScheduler()
             .runTaskTimer(this, this::enforceRelicCarrierMovement, 1L, 1L);
         this.loadArenas();
-        this.getLogger().info("ArenaSystem 0.2.10.10 aktif. Arena siap: " + this.arenas.size());
+        this.getLogger().info("ArenaSystem 0.2.10.11 aktif. Arena siap: " + this.arenas.size());
         if (this.getConfig().getBoolean("updates.enabled", true)) {
             this.updateNotifier = new PluginUpdateNotifier(this);
             this.updateNotifier.start();
@@ -368,6 +370,11 @@ public final class ArenaSystemPlugin extends JavaPlugin implements Listener {
 
         if (this.classPassiveManager != null) {
             this.classPassiveManager.cleanupAll();
+        }
+
+        if (this.spinStrikerInputChannel != null) {
+            this.spinStrikerInputChannel.unregister();
+            this.spinStrikerInputChannel = null;
         }
 
         if (this.spinStrikerListener != null) {
