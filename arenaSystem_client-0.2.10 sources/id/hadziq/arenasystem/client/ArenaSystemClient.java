@@ -21,6 +21,7 @@ public final class ArenaSystemClient implements ClientModInitializer {
         SkillInputClient.initialize();
         SpinStrikerInputClient.initialize();
         AssassinOffhandCooldownClient.initialize();
+        SpinStrikerCooldownClient.initialize();
         AssassinOffhandInputClient.initialize();
         ArenaSystemKeybinds.initialize();
         CompletableFuture.runAsync(() -> {
