@@ -5,6 +5,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
+import org.spongepowered.asm.mixin.gen.Invoker;
 
 // $VF: Compiled from KeyBindsScreenAccessor.java
 @Mixin(KeyBindsScreen.class)
@@ -14,4 +15,7 @@ public interface KeyBindsScreenAccessor {
 
     @Accessor("resetButton")
     Button arenasystem$getResetButton();
+
+    @Invoker("refreshKeybindLabels")
+    void arenasystem$refreshKeybindLabels();
 }
