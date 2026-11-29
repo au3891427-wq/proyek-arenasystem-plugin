@@ -28,7 +28,7 @@ final class ClassMenuListener implements Listener {
                             this.plugin.openClassMenuPage(player, holder.arenaName, holder.page - 1);
                         }
                     } else if (slot == 26) {
-                        if (holder.page < 1) {
+                        if (holder.page < 2) {
                             this.plugin.openClassMenuPage(player, holder.arenaName, holder.page + 1);
                         }
                     } else {
