@@ -649,6 +649,74 @@ final class ClassAbilityListener implements Listener {
         }
     }
 
+    /**
+     * Dispatches semantic input received from the ArenaSystem Fabric client.
+     * Keyboard ownership stays on the client; the server validates all gameplay.
+     */
+    void handleClientInput(Player player, int action) {
+        if (player == null
+            || !player.isOnline()
+            || player.isDead()
+            || player.getGameMode() != GameMode.SURVIVAL
+            || this.vanishedPlayers.contains(player.getUniqueId())) {
+            return;
+        }
+
+        MatchState state = this.activeTdmMatch(player);
+        if (state == null) {
+            return;
+        }
+
+        String className = state.selectedClasses.getOrDefault(player.getUniqueId(), "knight").toLowerCase();
+        switch (action) {
+            case 1 -> {
+                String skill = this.primarySkill(className);
+                if (skill != null) {
+                    this.activate(player, state, skill, this.primarySkillMaterial(className));
+                }
+            }
+            case 2 -> {
+                String skill = this.secondarySkill(className);
+                if (skill != null) {
+                    this.activate(player, state, skill, this.secondarySkillMaterial(className));
+                }
+            }
+            case 3 -> {
+                if (this.isAssassinDualBladeReady(player, state) && this.acceptAssassinOffhandInput(player)) {
+                    this.playAssassinOffhandSwing(player);
+                    Player target = this.rayTraceAssassinOffhandTarget(player, state);
+                    if (target != null) {
+                        this.performAssassinOffhandStrike(player, target);
+                    }
+                }
+            }
+            case 4 -> {
+                if ("sniper".equalsIgnoreCase(className)) {
+                    this.toggleSniperAimLock(player);
+                }
+            }
+            default -> {
+                // Unknown actions are rejected by SkillInputChannel before dispatch.
+            }
+        }
+    }
+
+    private void toggleSniperAimLock(Player player) {
+        UUID ownerId = player.getUniqueId();
+        if (this.sniperAimLocked.remove(ownerId)) {
+            player.sendActionBar(ChatColor.GRAY + "AIM LOCK OFF");
+            return;
+        }
+
+        if (!this.hasValidSniperMark(player)) {
+            player.sendActionBar(ChatColor.YELLOW + "Belum ada target MARK yang valid.");
+            return;
+        }
+
+        this.sniperAimLocked.add(ownerId);
+        player.sendActionBar(ChatColor.AQUA + "AIM LOCK ON");
+    }
+
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
     public void onSkillUse(PlayerInteractEvent event) {
         if (event.getHand() != EquipmentSlot.OFF_HAND) {
@@ -687,49 +755,7 @@ final class ClassAbilityListener implements Listener {
         }
     }
 
-    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
-    public void onAssassinOffhandAirAttack(PlayerInteractEvent event) {
-        if (event.getHand() == EquipmentSlot.HAND && event.getAction() == Action.RIGHT_CLICK_AIR) {
-            Player player = event.getPlayer();
-            MatchState state = this.activeTdmMatch(player);
-            if (this.isAssassinDualBladeReady(player, state)) {
-                event.setCancelled(true);
-                if (this.acceptAssassinOffhandInput(player)) {
-                    this.playAssassinOffhandSwing(player);
-                    Player target = this.rayTraceAssassinOffhandTarget(player, state);
-                    if (target != null) {
-                        this.performAssassinOffhandStrike(player, target);
-                    }
-                }
-            }
-        }
-    }
 
-    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
-    public void onAssassinOffhandEntityAttack(PlayerInteractEntityEvent event) {
-        if (event.getHand() == EquipmentSlot.HAND) {
-            Player player = event.getPlayer();
-            MatchState state = this.activeTdmMatch(player);
-            if (this.isAssassinDualBladeReady(player, state)) {
-                event.setCancelled(true);
-                if (this.acceptAssassinOffhandInput(player)) {
-                    this.playAssassinOffhandSwing(player);
-                    if (event.getRightClicked() instanceof Player target
-                        && this.isEnemy(player, target, state)
-                        && !target.isDead()
-                        && target.getGameMode() == GameMode.SURVIVAL
-                        && player.getWorld().equals(target.getWorld())
-                        && !(
-                            player.getEyeLocation().distanceSquared(target.getLocation().add(0.0, 1.0, 0.0))
-                                > 10.240000000000002
-                        )
-                        && player.hasLineOfSight(target)) {
-                        this.performAssassinOffhandStrike(player, target);
-                    }
-                }
-            }
-        }
-    }
 
     private void playAssassinOffhandSwing(Player player) {
         UUID playerId = player.getUniqueId();
@@ -1109,31 +1135,6 @@ final class ClassAbilityListener implements Listener {
         this.cancelFor(event.getPlayer());
     }
 
-    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
-    public void onPrimarySkillKey(PlayerSwapHandItemsEvent event) {
-        Player player = event.getPlayer();
-        if (player.getGameMode() != GameMode.SURVIVAL) {
-            event.setCancelled(true);
-        } else if (this.vanishedPlayers.contains(player.getUniqueId())) {
-            event.setCancelled(true);
-        } else {
-            MatchState state = this.activeTdmMatch(player);
-            if (state != null) {
-                String className = state.selectedClasses.getOrDefault(player.getUniqueId(), "knight").toLowerCase();
-                Input input = player.getCurrentInput();
-                boolean modifierHeld = input.isSneak() || input.isSprint();
-                String secondarySkill = modifierHeld ? this.secondarySkill(className) : null;
-                String skill = secondarySkill != null ? secondarySkill : this.primarySkill(className);
-                if (skill != null) {
-                    event.setCancelled(true);
-                    Material trigger = secondarySkill != null
-                        ? this.secondarySkillMaterial(className)
-                        : this.primarySkillMaterial(className);
-                    this.activate(player, state, skill, trigger);
-                }
-            }
-        }
-    }
 
     private String primarySkill(String className) {
         return switch (className) {
@@ -2095,7 +2096,7 @@ final class ClassAbilityListener implements Listener {
                 ChatColor.AQUA
                     + "Target MARK: "
                     + target.getName()
-                    + " selama 8 detik atau sampai 3 panah Sniper mengenainya. Tekan Q untuk mengaktifkan AIM LOCK."
+                    + " selama 8 detik atau sampai 3 panah Sniper mengenainya. Gunakan keybind Aim Lock Sniper untuk mengaktifkan AIM LOCK."
             );
             target.sendMessage(
                 ChatColor.RED
