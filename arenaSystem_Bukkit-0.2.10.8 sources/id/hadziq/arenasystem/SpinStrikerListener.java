@@ -431,8 +431,9 @@ final class SpinStrikerListener implements Listener {
                 Location next = hitLocation.clone().add(reflected.clone().normalize().multiply(0.12));
                 projectile.display().teleport(next);
                 this.orient(projectile.display(), reflected);
-                projectileIterator.remove();
-                this.projectiles.add(projectile.withMotion(reflected, projectile.ricochets() + 1, projectile.travelled() + Math.max(0.12, entityDistance)));
+                projectile.setMotion(reflected);
+                projectile.incrementRicochets();
+                projectile.addTravelled(Math.max(0.12, entityDistance));
                 continue;
             }
 
@@ -455,8 +456,8 @@ final class SpinStrikerListener implements Listener {
                 Location next = hitLocation.clone().add(normal.clone().multiply(0.06));
                 projectile.display().teleport(next);
                 this.orient(projectile.display(), reflected);
-                projectileIterator.remove();
-                this.projectiles.add(projectile.withMotion(reflected, projectile.ricochets() + 1, projectile.travelled()));
+                projectile.setMotion(reflected);
+                projectile.incrementRicochets();
                 continue;
             }
 
@@ -645,12 +646,12 @@ final class SpinStrikerListener implements Listener {
         private final UUID ownerId;
         private final String arenaName;
         private final ItemDisplay display;
-        private final Vector velocity;
+        private Vector velocity;
         private final double damage;
         private final boolean vacuum;
         private final boolean momentumEligible;
         private final Set<UUID> hitTargets;
-        private final int ricochets;
+        private int ricochets;
         private double travelled;
         private final long createdAtMillis;
 
@@ -692,21 +693,8 @@ final class SpinStrikerListener implements Listener {
         long createdAtMillis() { return this.createdAtMillis; }
         void addTravelled(double distance) { this.travelled += Math.max(0.0, distance); }
 
-        DiskProjectile withMotion(Vector newVelocity, int newRicochets, double newTravelled) {
-            DiskProjectile next = new DiskProjectile(
-                this.ownerId,
-                this.arenaName,
-                this.display,
-                newVelocity,
-                this.damage,
-                this.vacuum,
-                this.momentumEligible,
-                this.hitTargets,
-                newRicochets,
-                newTravelled
-            );
-            return next;
-        }
+        void setMotion(Vector newVelocity) { this.velocity = newVelocity.clone(); }
+        void incrementRicochets() { this.ricochets++; }
     }
 
     private static final class VacuumField {
