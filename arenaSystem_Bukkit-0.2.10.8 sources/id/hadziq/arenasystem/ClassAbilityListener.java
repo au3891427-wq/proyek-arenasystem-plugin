@@ -989,7 +989,7 @@ final class ClassAbilityListener implements Listener {
                     }
 
                     if (projectile instanceof Arrow arrow) {
-                        if (this.focusedProjectiles.remove(arrow.getUniqueId())) {
+                        if (this.focusedProjectiles.contains(arrow.getUniqueId())) {
                             event.setDamage(event.getDamage() * 1.15);
                         }
 
@@ -1604,6 +1604,10 @@ final class ClassAbilityListener implements Listener {
             this.cleanupDemomanFor(id);
             this.boxerSkillDamage.remove(id);
         }
+    }
+
+    boolean isFocusedProjectile(Arrow arrow) {
+        return arrow != null && this.focusedProjectiles.contains(arrow.getUniqueId());
     }
 
     private void clearSniperMarkOwnedBy(UUID ownerId) {
