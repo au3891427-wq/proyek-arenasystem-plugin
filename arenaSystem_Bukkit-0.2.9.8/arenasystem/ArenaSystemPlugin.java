@@ -3455,10 +3455,50 @@ public final class ArenaSystemPlugin extends JavaPlugin implements Listener {
         }
     }
 
+    private void openRelicSpawnGates(ArenaData arena, MatchState state) {
+        World world = Bukkit.getWorld(arena.worldName);
+        if (world == null) {
+            throw new IllegalStateException("world arena tidak tersedia saat membuka gerbang sanctum.");
+        }
+
+        int openedBlocks = 0;
+        int teamCount = this.teamCountFor(arena);
+        int minY = Math.max(world.getMinHeight(), arena.minSurfaceY - 2);
+        int maxY = Math.min(world.getMaxHeight() - 1, arena.maxSurfaceY + 8);
+
+        for (String team : RelicTeamLayout.teamNames(teamCount)) {
+            for (RelicRushRouteLayout.Point gate
+                : RelicRushRouteLayout.sanctumGateWallCells(team, teamCount, arena.spawnOffset)) {
+                int blockX = arena.centerX + gate.x();
+                int blockZ = arena.centerZ + gate.z();
+
+                for (int y = minY; y <= maxY; y++) {
+                    Block block = world.getBlockAt(blockX, y, blockZ);
+                    if (block.getType() == Material.IRON_BARS) {
+                        this.recordMatchBlock(arena, block, block.getBlockData().getAsString());
+                        block.setType(Material.AIR, false);
+                        openedBlocks++;
+                    }
+                }
+            }
+        }
+
+        int expectedBlocks = teamCount * 3 * 5;
+        if (openedBlocks != expectedBlocks) {
+            this.getLogger().warning(
+                "Gerbang Relic Rush arena " + arena.name + " terbuka sebagian: "
+                    + openedBlocks + "/" + expectedBlocks + " blok jeruji ditemukan."
+            );
+        }
+    }
+
     void beginLiveMatch(final ArenaData arena, final MatchState state) {
         state.launching = false;
         state.running = true;
         state.secondsRemaining = this.getConfig().getInt("matches.duration-seconds", 300);
+        if (state.mode.equals("relic_rush")) {
+            this.openRelicSpawnGates(arena, state);
+        }
 
         for (Entry<UUID, String> entry : state.teams.entrySet()) {
             Player player = Bukkit.getPlayer(entry.getKey());
