@@ -189,10 +189,11 @@ public final class ArenaSystemKeybinds {
     private static void triggerClassSkillItem(Minecraft client, LocalPlayer player) {
         ItemStack mainHand = player.getMainHandItem();
         if (hasPersistentMarker(mainHand, SPINSTRIKER_ITEM_MARKER)) {
-            SpinStrikerInputClient.sendUseHeldSkill();
-            return;
+            SpinStrikerInputClient.sendUseHeldSkill(false); return;
         }
-
+        if (hasPersistentMarker(player.getOffhandItem(), SPINSTRIKER_ITEM_MARKER)) {
+            SpinStrikerInputClient.sendUseHeldSkill(true); return;
+        }
         if (hasPersistentMarker(mainHand, CLASS_SKILL_MARKER)) {
             client.gameMode.useItem(player, InteractionHand.MAIN_HAND);
         }

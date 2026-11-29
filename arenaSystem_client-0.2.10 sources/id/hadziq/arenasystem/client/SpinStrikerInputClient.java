@@ -29,13 +29,13 @@ final class SpinStrikerInputClient {
         PayloadTypeRegistry.serverboundPlay().register(TYPE, SpinStrikerInputPayload.CODEC);
     }
 
-    static boolean sendUseHeldSkill() {
+    static boolean sendUseHeldSkill(boolean offhand) {
         if (!ClientPlayNetworking.canSend(TYPE)) {
             return false;
         }
 
         try {
-            ClientPlayNetworking.send(new SpinStrikerInputPayload());
+            ClientPlayNetworking.send(new SpinStrikerInputPayload(offhand));
             return true;
         } catch (RuntimeException exception) {
             System.err.println("[ArenaSystem] Could not send SpinStriker input: " + exception.getMessage());
@@ -43,16 +43,14 @@ final class SpinStrikerInputClient {
         }
     }
 
-    private record SpinStrikerInputPayload() implements CustomPacketPayload {
+    private record SpinStrikerInputPayload(boolean offhand) implements CustomPacketPayload {
         private static final StreamCodec<RegistryFriendlyByteBuf, SpinStrikerInputPayload> CODEC =
             StreamCodec.of(
-                (buffer, payload) -> buffer.writeByte(INPUT_USE_HELD_SKILL),
+                (buffer, payload) -> { buffer.writeByte(INPUT_USE_HELD_SKILL); buffer.writeByte(payload.offhand() ? 1 : 0); },
                 buffer -> {
-                    int action = buffer.readUnsignedByte();
-                    if (action != INPUT_USE_HELD_SKILL) {
-                        throw new IllegalArgumentException("Unsupported SpinStriker input action: " + action);
-                    }
-                    return new SpinStrikerInputPayload();
+                    int action = buffer.readUnsignedByte(); int hand = buffer.readUnsignedByte();
+                    if (action != INPUT_USE_HELD_SKILL || hand > 1) throw new IllegalArgumentException("Unsupported SpinStriker input payload.");
+                    return new SpinStrikerInputPayload(hand == 1);
                 }
             );
 
