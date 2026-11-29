@@ -30,7 +30,7 @@ final class SpinStrikerInputChannel implements PluginMessageListener, Listener {
     private static final long MIN_INPUT_INTERVAL_NANOS = 80_000_000L;
 
     private final ArenaSystemPlugin plugin;
-    private final Map<UUID, Long> lastInputAtNanos = new HashMap<>();
+    private final Map<UUID, Map<EquipmentSlot, Long>> lastInputAtNanos = new HashMap<>();
 
     SpinStrikerInputChannel(ArenaSystemPlugin plugin) {
         this.plugin = plugin;
@@ -64,10 +64,15 @@ final class SpinStrikerInputChannel implements PluginMessageListener, Listener {
         }
 
         long now = System.nanoTime();
-        Long previous = this.lastInputAtNanos.put(player.getUniqueId(), now);
+        Map<EquipmentSlot, Long> playerInputs = this.lastInputAtNanos.computeIfAbsent(
+            player.getUniqueId(),
+            ignored -> new HashMap<>()
+        );
+        Long previous = playerInputs.get(selectedHand);
         if (previous != null && now - previous < MIN_INPUT_INTERVAL_NANOS) {
             return;
         }
+        playerInputs.put(selectedHand, now);
 
         SpinStrikerListener listener = this.plugin.spinStrikerListener;
         if (listener != null) {
