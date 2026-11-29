@@ -97,9 +97,12 @@ public final class ArenaSystemKeybinds {
                 if (assassinOffhandClicked
                     && KeybindModifierMatcher.matchesConfiguredChord(
                         assassinModifiers, KeybindChordConfig.getRequiredModifiers(assassinOffhandClickKey.getName())
-                    )
-                    && hasAssassinBlades(player)) {
-                    SkillInputClient.send((byte)3);
+                    )) {
+                    if (hasAssassinBlades(player)) {
+                        SkillInputClient.send((byte)3);
+                    } else if (hasPersistentMarker(player.getOffhandItem(), SPINSTRIKER_ITEM_MARKER)) {
+                        SpinStrikerInputClient.sendUseHeldSkill(true);
+                    }
                 }
 
                 long now = System.nanoTime();
