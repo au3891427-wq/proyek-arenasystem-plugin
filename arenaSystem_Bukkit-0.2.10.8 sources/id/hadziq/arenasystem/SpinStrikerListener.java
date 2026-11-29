@@ -503,7 +503,7 @@ final class SpinStrikerListener implements Listener {
         Location center = floor.getHitPosition().toLocation(hitLocation.getWorld()).add(0.0, 0.12, 0.0);
         ItemDisplay marker = center.getWorld().spawn(center, ItemDisplay.class, entity -> {
             entity.setItemStack(new ItemStack(Material.MUSIC_DISC_5));
-            entity.setItemDisplayTransform(ItemDisplayTransform.FIXED);
+            entity.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
             entity.setBillboard(Display.Billboard.FIXED);
             entity.setGlowing(true);
             entity.setInvulnerable(true);
