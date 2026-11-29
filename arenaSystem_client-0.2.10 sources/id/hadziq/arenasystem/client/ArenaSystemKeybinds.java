@@ -20,6 +20,7 @@ import net.minecraft.world.item.component.CustomData;
 public final class ArenaSystemKeybinds {
     private static final String MOD_ID = "arstm_client0qb201";
     private static final String CLASS_SKILL_MARKER = "arenasystem:class_skill";
+    private static final String SPINSTRIKER_ITEM_MARKER = "arenasystem:spinstriker_item";
     private static final String ASSASSIN_BLADE_MARKER = "arenasystem:assassin_blade";
     private static final long INPUT_DEBOUNCE_NANOS = 120000000L;
     private static final Category CATEGORY = Category.register(
@@ -187,7 +188,14 @@ public final class ArenaSystemKeybinds {
 
     private static void triggerClassSkillItem(Minecraft client, LocalPlayer player) {
         ItemStack mainHand = player.getMainHandItem();
-        if (hasPersistentMarker(mainHand, "arenasystem:class_skill")) {
+        if (hasPersistentMarker(mainHand, SPINSTRIKER_ITEM_MARKER)) {
+            if (SpinStrikerInputClient.sendUseHeldSkill()) {
+                player.swing(InteractionHand.MAIN_HAND);
+            }
+            return;
+        }
+
+        if (hasPersistentMarker(mainHand, CLASS_SKILL_MARKER)) {
             client.gameMode.useItem(player, InteractionHand.MAIN_HAND);
         }
     }
