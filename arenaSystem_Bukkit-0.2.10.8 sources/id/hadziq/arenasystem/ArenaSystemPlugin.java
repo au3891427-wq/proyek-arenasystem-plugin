@@ -4394,6 +4394,7 @@ public final class ArenaSystemPlugin extends JavaPlugin implements Listener {
                     Material.MUSIC_DISC_5,
                     ChatColor.AQUA + "Disk Thrower",
                     "Throwing Disk 3D dari main-hand/off-hand; menembus lawan, memantul, lalu kembali ke tangan asal",
+                    "Skill 1 memunculkan cakram sementara di off-hand selama 8 detik",
                     "4 damage | Jangkauan keluar maks. 18 blok | Maks. 2 pantulan | Jeda 1,15 detik"
                 ));
                 player.getInventory().setItem(2, SpinStrikerListener.createItem(
@@ -4816,7 +4817,7 @@ public final class ArenaSystemPlugin extends JavaPlugin implements Listener {
                 "Petarung jarak menengah yang mengandalkan pantulan",
                 "20 HP | Full leather | Attack Speed 4.0",
                 "Disk Thrower 4 damage | Jarak total maks. 18 blok",
-                "Skill 1: Off-hand Deployment | Skill 2: Dual Beheaded + Vacuum Disk",
+                "Skill 1: Off-hand Deployment (8 detik) | Skill 2: Dual Beheaded + Vacuum Disk",
                 "Passive: Momentum — hit disk mempercepat lemparan berikutnya"
             );
             default -> this.classMenuItem(

@@ -20,6 +20,10 @@ import org.bukkit.inventory.EquipmentSlot;
 final class SpinStrikerInputChannel implements PluginMessageListener, Listener {
     static final String CHANNEL = "arenasystem:spinstriker_input";
     static final String COOLDOWN_CHANNEL = "arenasystem:spinstriker_offhand_cooldown";
+    static final int COOLDOWN_OFFHAND_DEPLOY = 1;
+    static final int COOLDOWN_DISK_THROW = 2;
+    static final int COOLDOWN_DUAL_BEHEADED = 3;
+    static final int COOLDOWN_VACUUM_DISK = 4;
     private static final int INPUT_USE_HELD_SKILL = 1;
     private static final int INPUT_MAIN_HAND = 0;
     private static final int INPUT_OFF_HAND = 1;

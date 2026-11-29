@@ -31,6 +31,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerVelocityEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.potion.PotionEffect;
@@ -46,6 +47,7 @@ final class SpinStrikerListener implements Listener {
     private static final double NORMAL_DAMAGE = 4.0;
     private static final double DUAL_DAMAGE = 2.4;
     private static final long THROW_DELAY_MILLIS = 1150L;
+    private static final long OFFHAND_DEPLOY_DURATION_MILLIS = 8000L;
     private static final long DUAL_COOLDOWN_MILLIS = 25000L;
     private static final long VACUUM_COOLDOWN_MILLIS = 29000L;
     private static final long MOMENTUM_WINDOW_MILLIS = 4000L;
@@ -58,10 +60,11 @@ final class SpinStrikerListener implements Listener {
 
     private final ArenaSystemPlugin plugin;
     private final NamespacedKey itemKey;
+    private final NamespacedKey deployedUntilKey;
     private final Map<UUID, Long> throwReadyAt = new HashMap<>();
     private final Map<UUID, Long> dualReadyAt = new HashMap<>();
     private final Map<UUID, Long> vacuumReadyAt = new HashMap<>();
-    private final Map<UUID, Long> offhandDeployReadyAt = new HashMap<>();
+    private final Map<UUID, Long> deployedOffhandExpiresAt = new HashMap<>();
     private final Map<UUID, Momentum> momentum = new HashMap<>();
     private final Map<UUID, Long> jumpLockUntil = new HashMap<>();
     private final List<DiskProjectile> projectiles = new ArrayList<>();
@@ -71,6 +74,7 @@ final class SpinStrikerListener implements Listener {
     SpinStrikerListener(ArenaSystemPlugin plugin) {
         this.plugin = plugin;
         this.itemKey = new NamespacedKey(plugin, "spinstriker_item");
+        this.deployedUntilKey = new NamespacedKey(plugin, "spinstriker_deployed_until");
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         this.tickTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 1L, 1L);
     }
@@ -150,20 +154,62 @@ final class SpinStrikerListener implements Listener {
     }
 
     void deployOffhandDisk(Player player) {
-        if (player == null || !player.isOnline() || player.isDead() || this.activeSpinStrikerMatch(player) == null) return;
-        ItemStack offhand = player.getInventory().getItemInOffHand();
-        if ("disk_thrower".equals(this.readItemId(offhand))) { player.sendActionBar(ChatColor.AQUA + "THROWING DISK sudah siap di off-hand."); return; }
-        if (offhand != null && !offhand.getType().isAir()) { player.sendActionBar(ChatColor.RED + "Kosongkan off-hand terlebih dahulu untuk memasang Throwing Disk."); return; }
+        if (player == null || !player.isOnline() || player.isDead()
+            || this.activeSpinStrikerMatch(player) == null) {
+            return;
+        }
+
+        UUID playerId = player.getUniqueId();
         long now = System.currentTimeMillis();
-        long readyAt = this.offhandDeployReadyAt.getOrDefault(player.getUniqueId(), 0L);
-        if (readyAt > now) { player.sendActionBar(ChatColor.YELLOW + "OFF-HAND DEPLOY: " + ((readyAt-now+999L)/1000L) + "s"); return; }
+        Long expiresAt = this.deployedOffhandExpiresAt.get(playerId);
+        if (expiresAt != null && expiresAt > now) {
+            long remainingSeconds = Math.max(1L, (expiresAt - now + 999L) / 1000L);
+            player.sendActionBar(ChatColor.YELLOW + "THROWING DISK aktif: " + remainingSeconds + "s");
+            return;
+        }
+        if (expiresAt != null) {
+            this.removeDeployedDiskFromInventory(player, expiresAt);
+            this.deployedOffhandExpiresAt.remove(playerId, expiresAt);
+        }
+
+        ItemStack offhand = player.getInventory().getItemInOffHand();
+        if (offhand != null && !offhand.getType().isAir()) {
+            player.sendActionBar(ChatColor.RED + "Kosongkan off-hand terlebih dahulu untuk memasang Throwing Disk.");
+            return;
+        }
+
         ItemStack source = null;
-        for (ItemStack candidate : player.getInventory().getStorageContents()) if ("disk_thrower".equals(this.readItemId(candidate))) { source = candidate; break; }
-        if (source == null) { player.sendActionBar(ChatColor.RED + "Disk Thrower tidak ditemukan di inventory."); return; }
-        player.getInventory().setItemInOffHand(source.clone());
-        this.offhandDeployReadyAt.put(player.getUniqueId(), now + 4000L);
+        for (ItemStack candidate : player.getInventory().getStorageContents()) {
+            if ("disk_thrower".equals(this.readItemId(candidate))
+                && this.readDeployedUntil(candidate) == null) {
+                source = candidate;
+                break;
+            }
+        }
+        if (source == null) {
+            player.sendActionBar(ChatColor.RED + "Disk Thrower tidak ditemukan di inventory.");
+            return;
+        }
+
+        long deploymentExpiry = now + OFFHAND_DEPLOY_DURATION_MILLIS;
+        ItemStack deployedDisk = source.clone();
+        ItemMeta deployedMeta = deployedDisk.getItemMeta();
+        if (deployedMeta == null) {
+            player.sendActionBar(ChatColor.RED + "Throwing Disk gagal disiapkan.");
+            return;
+        }
+        deployedMeta.getPersistentDataContainer().set(
+            this.deployedUntilKey,
+            PersistentDataType.LONG,
+            deploymentExpiry
+        );
+        deployedDisk.setItemMeta(deployedMeta);
+
+        player.getInventory().setItemInOffHand(deployedDisk);
+        this.deployedOffhandExpiresAt.put(playerId, deploymentExpiry);
+        this.sendCooldown(player, SpinStrikerInputChannel.COOLDOWN_OFFHAND_DEPLOY, OFFHAND_DEPLOY_DURATION_MILLIS);
         player.getWorld().playSound(player.getLocation(), Sound.ITEM_TRIDENT_RETURN, 0.8F, 1.6F);
-        player.sendActionBar(ChatColor.GREEN + "THROWING DISK dipasang di off-hand — siap dilempar!");
+        player.sendActionBar(ChatColor.GREEN + "THROWING DISK siap di off-hand — tersedia selama 8 detik!");
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
@@ -212,7 +258,7 @@ final class SpinStrikerListener implements Listener {
         this.throwReadyAt.remove(event.getEntity().getUniqueId());
         this.dualReadyAt.remove(event.getEntity().getUniqueId());
         this.vacuumReadyAt.remove(event.getEntity().getUniqueId());
-        this.offhandDeployReadyAt.remove(event.getEntity().getUniqueId());
+        this.clearDeployedOffhandDisk(event.getEntity());
         this.momentum.remove(event.getEntity().getUniqueId());
         this.jumpLockUntil.remove(event.getEntity().getUniqueId());
     }
@@ -224,7 +270,7 @@ final class SpinStrikerListener implements Listener {
         this.throwReadyAt.remove(playerId);
         this.dualReadyAt.remove(playerId);
         this.vacuumReadyAt.remove(playerId);
-        this.offhandDeployReadyAt.remove(playerId);
+        this.clearDeployedOffhandDisk(event.getPlayer());
         this.momentum.remove(playerId);
         this.jumpLockUntil.remove(playerId);
     }
@@ -237,6 +283,70 @@ final class SpinStrikerListener implements Listener {
         return meta == null
             ? null
             : meta.getPersistentDataContainer().get(this.itemKey, PersistentDataType.STRING);
+    }
+
+    private Long readDeployedUntil(ItemStack item) {
+        if (item == null || item.getType().isAir() || !item.hasItemMeta()) {
+            return null;
+        }
+        ItemMeta meta = item.getItemMeta();
+        return meta == null
+            ? null
+            : meta.getPersistentDataContainer().get(this.deployedUntilKey, PersistentDataType.LONG);
+    }
+
+    private void removeDeployedDiskFromInventory(Player player, long deploymentExpiry) {
+        PlayerInventory inventory = player.getInventory();
+        ItemStack offhand = inventory.getItemInOffHand();
+        Long offhandExpiry = this.readDeployedUntil(offhand);
+        if (offhandExpiry != null && offhandExpiry == deploymentExpiry) {
+            inventory.setItemInOffHand(null);
+        }
+
+        ItemStack[] contents = inventory.getStorageContents();
+        boolean changed = false;
+        for (int slot = 0; slot < contents.length; slot++) {
+            Long itemExpiry = this.readDeployedUntil(contents[slot]);
+            if (itemExpiry != null && itemExpiry == deploymentExpiry) {
+                contents[slot] = null;
+                changed = true;
+            }
+        }
+        if (changed) {
+            inventory.setStorageContents(contents);
+        }
+    }
+
+    private void expireDeployedOffhandDisks(long now) {
+        Iterator<Map.Entry<UUID, Long>> iterator = this.deployedOffhandExpiresAt.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<UUID, Long> entry = iterator.next();
+            if (entry.getValue() > now) {
+                continue;
+            }
+            Player player = Bukkit.getPlayer(entry.getKey());
+            if (player != null) {
+                this.removeDeployedDiskFromInventory(player, entry.getValue());
+                player.sendActionBar(ChatColor.GRAY + "THROWING DISK menghilang.");
+            }
+            iterator.remove();
+        }
+    }
+
+    private void clearDeployedOffhandDisk(Player player) {
+        Long expiresAt = this.deployedOffhandExpiresAt.remove(player.getUniqueId());
+        if (expiresAt != null) {
+            this.removeDeployedDiskFromInventory(player, expiresAt);
+        }
+    }
+
+    private void sendCooldown(Player player, int abilityId, long durationMillis) {
+        int durationTicks = (int) Math.max(1L, Math.min(1200L, (durationMillis + 49L) / 50L));
+        byte[] payload = java.nio.ByteBuffer.allocate(1 + Integer.BYTES)
+            .put((byte) abilityId)
+            .putInt(durationTicks)
+            .array();
+        player.sendPluginMessage(this.plugin, SpinStrikerInputChannel.COOLDOWN_CHANNEL, payload);
     }
 
     private MatchState activeSpinStrikerMatch(Player player) {
@@ -288,12 +398,7 @@ final class SpinStrikerListener implements Listener {
         }
 
         this.throwReadyAt.put(player.getUniqueId(), now + THROW_DELAY_MILLIS);
-        if (sourceHand == EquipmentSlot.OFF_HAND) {
-            byte[] payload = java.nio.ByteBuffer.allocate(Integer.BYTES)
-                .putInt((int) Math.ceil(THROW_DELAY_MILLIS / 50.0))
-                .array();
-            player.sendPluginMessage(this.plugin, SpinStrikerInputChannel.COOLDOWN_CHANNEL, payload);
-        }
+        this.sendCooldown(player, SpinStrikerInputChannel.COOLDOWN_DISK_THROW, THROW_DELAY_MILLIS);
         Vector direction = player.getEyeLocation().getDirection().normalize();
         Vector velocity = direction.multiply(0.78 * speedMultiplier);
         this.spawnProjectile(
@@ -319,6 +424,7 @@ final class SpinStrikerListener implements Listener {
         }
 
         this.dualReadyAt.put(player.getUniqueId(), now + DUAL_COOLDOWN_MILLIS);
+        this.sendCooldown(player, SpinStrikerInputChannel.COOLDOWN_DUAL_BEHEADED, DUAL_COOLDOWN_MILLIS);
         Vector forward = player.getEyeLocation().getDirection().normalize();
         Vector side = new Vector(-forward.getZ(), 0.0, forward.getX());
         if (side.lengthSquared() < 1.0E-4) {
@@ -349,6 +455,7 @@ final class SpinStrikerListener implements Listener {
         }
 
         this.vacuumReadyAt.put(player.getUniqueId(), now + VACUUM_COOLDOWN_MILLIS);
+        this.sendCooldown(player, SpinStrikerInputChannel.COOLDOWN_VACUUM_DISK, VACUUM_COOLDOWN_MILLIS);
         Vector direction = player.getEyeLocation().getDirection().normalize();
         this.spawnProjectile(
             player,
@@ -422,6 +529,7 @@ final class SpinStrikerListener implements Listener {
 
     private void tick() {
         long now = System.currentTimeMillis();
+        this.expireDeployedOffhandDisks(now);
         Iterator<DiskProjectile> projectileIterator = this.projectiles.iterator();
         while (projectileIterator.hasNext()) {
             DiskProjectile projectile = projectileIterator.next();
@@ -614,16 +722,41 @@ final class SpinStrikerListener implements Listener {
             return;
         }
 
+        Long deploymentExpiry = this.readDeployedUntil(disk);
+        if (deploymentExpiry != null) {
+            Long activeExpiry = this.deployedOffhandExpiresAt.get(owner.getUniqueId());
+            if (deploymentExpiry <= System.currentTimeMillis()
+                || activeExpiry == null
+                || !activeExpiry.equals(deploymentExpiry)) {
+                return;
+            }
+        }
+
         int slot = projectile.returnSlot();
-        if (slot == -2) { ItemStack offhand = owner.getInventory().getItemInOffHand(); if (offhand == null || offhand.getType().isAir()) { owner.getInventory().setItemInOffHand(disk); return; } }
+        if (slot == -2) {
+            ItemStack offhand = owner.getInventory().getItemInOffHand();
+            if (offhand == null || offhand.getType().isAir()) {
+                owner.getInventory().setItemInOffHand(disk);
+                return;
+            }
+            if (deploymentExpiry != null) {
+                return;
+            }
+        }
         if (slot >= 0 && slot < owner.getInventory().getSize()) {
             ItemStack existing = owner.getInventory().getItem(slot);
             if (existing == null || existing.getType().isAir()) {
                 owner.getInventory().setItem(slot, disk);
                 return;
             }
+            if (deploymentExpiry != null) {
+                return;
+            }
         }
 
+        if (deploymentExpiry != null) {
+            return;
+        }
         Map<Integer, ItemStack> leftovers = owner.getInventory().addItem(disk);
         for (ItemStack leftover : leftovers.values()) {
             owner.getWorld().dropItemNaturally(owner.getLocation(), leftover);
@@ -801,7 +934,13 @@ final class SpinStrikerListener implements Listener {
         this.throwReadyAt.clear();
         this.dualReadyAt.clear();
         this.vacuumReadyAt.clear();
-        this.offhandDeployReadyAt.clear();
+        for (Map.Entry<UUID, Long> entry : this.deployedOffhandExpiresAt.entrySet()) {
+            Player owner = Bukkit.getPlayer(entry.getKey());
+            if (owner != null) {
+                this.removeDeployedDiskFromInventory(owner, entry.getValue());
+            }
+        }
+        this.deployedOffhandExpiresAt.clear();
         this.momentum.clear();
         this.jumpLockUntil.clear();
     }
