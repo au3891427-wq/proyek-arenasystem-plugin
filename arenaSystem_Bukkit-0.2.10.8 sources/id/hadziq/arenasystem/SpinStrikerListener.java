@@ -1,0 +1,755 @@
+package id.hadziq.arenasystem;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.bukkit.Bukkit;
+import org.bukkit.ChatColor;
+import org.bukkit.FluidCollisionMode;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
+import org.bukkit.World;
+import org.bukkit.entity.Display;
+import org.bukkit.entity.ItemDisplay;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerVelocityEvent;
+import org.bukkit.inventory.ItemDisplayTransform;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
+import org.bukkit.NamespacedKey;
+import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.RayTraceResult;
+import org.bukkit.util.Vector;
+
+final class SpinStrikerListener implements Listener {
+    private static final double MAX_TRAVEL = 18.0;
+    private static final int MAX_RICOCHETS = 2;
+    private static final double NORMAL_DAMAGE = 4.0;
+    private static final double DUAL_DAMAGE = 2.4;
+    private static final long THROW_DELAY_MILLIS = 1150L;
+    private static final long DUAL_COOLDOWN_MILLIS = 25000L;
+    private static final long VACUUM_COOLDOWN_MILLIS = 29000L;
+    private static final long MOMENTUM_WINDOW_MILLIS = 4000L;
+    private static final int MOMENTUM_MAX_STACKS = 2;
+    private static final double MOMENTUM_SPEED_PER_STACK = 0.15;
+    private static final double VACUUM_RADIUS = 3.5;
+    private static final long VACUUM_TELEGRAPH_MILLIS = 500L;
+    private static final long VACUUM_DURATION_MILLIS = 3000L;
+    private static final long VACUUM_JUMP_LOCK_MILLIS = 750L;
+
+    private final ArenaSystemPlugin plugin;
+    private final NamespacedKey itemKey;
+    private final Map<UUID, Long> throwReadyAt = new HashMap<>();
+    private final Map<UUID, Long> dualReadyAt = new HashMap<>();
+    private final Map<UUID, Long> vacuumReadyAt = new HashMap<>();
+    private final Map<UUID, Momentum> momentum = new HashMap<>();
+    private final Map<UUID, Long> jumpLockUntil = new HashMap<>();
+    private final List<DiskProjectile> projectiles = new ArrayList<>();
+    private final List<VacuumField> fields = new ArrayList<>();
+    private final BukkitTask tickTask;
+
+    SpinStrikerListener(ArenaSystemPlugin plugin) {
+        this.plugin = plugin;
+        this.itemKey = new NamespacedKey(plugin, "spinstriker_item");
+        plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        this.tickTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 1L, 1L);
+    }
+
+    static ItemStack createItem(
+        ArenaSystemPlugin plugin,
+        String id,
+        Material material,
+        String displayName,
+        String... lore
+    ) {
+        ItemStack item = new ItemStack(material);
+        ItemMeta meta = item.getItemMeta();
+        if (meta != null) {
+            meta.setDisplayName(displayName);
+            List<String> lines = new ArrayList<>();
+            lines.add(ChatColor.YELLOW + "Klik kanan untuk menggunakan");
+            for (String line : lore) {
+                lines.add(ChatColor.GRAY + line);
+            }
+            meta.setLore(lines);
+            meta.setUnbreakable(true);
+            meta.getPersistentDataContainer().set(
+                new NamespacedKey(plugin, "spinstriker_item"),
+                PersistentDataType.STRING,
+                id
+            );
+            item.setItemMeta(meta);
+        }
+        return item;
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
+    public void onSpinStrikerUse(PlayerInteractEvent event) {
+        if (event.getHand() == null || event.getHand().name().equals("OFF_HAND")) {
+            return;
+        }
+        if (event.getAction().name().contains("LEFT_CLICK")) {
+            return;
+        }
+
+        Player player = event.getPlayer();
+        ItemStack item = event.getItem();
+        String itemId = this.readItemId(item);
+        if (itemId == null) {
+            return;
+        }
+
+        event.setCancelled(true);
+        MatchState state = this.activeSpinStrikerMatch(player);
+        if (state == null) {
+            player.sendActionBar(ChatColor.RED + "Disk hanya dapat digunakan oleh SpinStriker saat TDM.");
+            return;
+        }
+
+        switch (itemId) {
+            case "disk_thrower" -> this.throwDisk(player, state, NORMAL_DAMAGE, false, true);
+            case "dual_beheaded" -> this.useDualBeheaded(player, state);
+            case "vacuum_disk" -> this.useVacuumDisk(player, state);
+            default -> player.sendActionBar(ChatColor.RED + "Item SpinStriker tidak dikenal.");
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
+    public void onSpinStrikerDrop(PlayerDropItemEvent event) {
+        if (this.readItemId(event.getItemDrop().getItemStack()) != null) {
+            event.setCancelled(true);
+            event.getPlayer().sendActionBar(ChatColor.YELLOW + "Peralatan SpinStriker tidak dapat dijatuhkan.");
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onVacuumJumpVelocity(PlayerVelocityEvent event) {
+        Long until = this.jumpLockUntil.get(event.getPlayer().getUniqueId());
+        if (until != null) {
+            if (until <= System.currentTimeMillis()) {
+                this.jumpLockUntil.remove(event.getPlayer().getUniqueId(), until);
+            } else if (event.getVelocity().getY() > 0.0) {
+                Vector velocity = event.getVelocity().clone();
+                velocity.setY(0.0);
+                event.setVelocity(velocity);
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onVacuumJumpMove(PlayerMoveEvent event) {
+        if (event.getTo() == null || event.getPlayer().isInsideVehicle()) {
+            return;
+        }
+        Long until = this.jumpLockUntil.get(event.getPlayer().getUniqueId());
+        if (until != null) {
+            if (until <= System.currentTimeMillis()) {
+                this.jumpLockUntil.remove(event.getPlayer().getUniqueId(), until);
+            } else if (event.getPlayer().isOnGround()
+                && event.getTo().getY() > event.getFrom().getY() + 0.05) {
+                Location from = event.getFrom();
+                Location to = event.getTo();
+                event.setTo(new Location(from.getWorld(), to.getX(), from.getY(), to.getZ(), to.getYaw(), to.getPitch()));
+            }
+        }
+    }
+
+    @EventHandler
+    public void onSpinStrikerDeath(PlayerDeathEvent event) {
+        this.removeOwnedObjects(event.getEntity().getUniqueId());
+        this.throwReadyAt.remove(event.getEntity().getUniqueId());
+        this.dualReadyAt.remove(event.getEntity().getUniqueId());
+        this.vacuumReadyAt.remove(event.getEntity().getUniqueId());
+        this.momentum.remove(event.getEntity().getUniqueId());
+        this.jumpLockUntil.remove(event.getEntity().getUniqueId());
+    }
+
+    @EventHandler
+    public void onSpinStrikerQuit(PlayerQuitEvent event) {
+        UUID playerId = event.getPlayer().getUniqueId();
+        this.removeOwnedObjects(playerId);
+        this.throwReadyAt.remove(playerId);
+        this.dualReadyAt.remove(playerId);
+        this.vacuumReadyAt.remove(playerId);
+        this.momentum.remove(playerId);
+        this.jumpLockUntil.remove(playerId);
+    }
+
+    private String readItemId(ItemStack item) {
+        if (item == null || !item.hasItemMeta()) {
+            return null;
+        }
+        ItemMeta meta = item.getItemMeta();
+        return meta == null
+            ? null
+            : meta.getPersistentDataContainer().get(this.itemKey, PersistentDataType.STRING);
+    }
+
+    private MatchState activeSpinStrikerMatch(Player player) {
+        for (MatchState state : this.plugin.matches.values()) {
+            if (state.running
+                && "tdm".equals(state.mode)
+                && state.teams.containsKey(player.getUniqueId())
+                && "spinstriker".equalsIgnoreCase(state.selectedClasses.getOrDefault(player.getUniqueId(), "knight"))) {
+                return state;
+            }
+        }
+        return null;
+    }
+
+    private boolean isEnemy(Player owner, Player target, MatchState state) {
+        if (owner.equals(target) || target.isDead() || target.getGameMode() != org.bukkit.GameMode.SURVIVAL) {
+            return false;
+        }
+        String ownerTeam = state.teams.get(owner.getUniqueId());
+        String targetTeam = state.teams.get(target.getUniqueId());
+        return ownerTeam != null && targetTeam != null && !ownerTeam.equalsIgnoreCase(targetTeam);
+    }
+
+    private void throwDisk(Player player, MatchState state, double damage, boolean vacuum, boolean momentumEligible) {
+        long now = System.currentTimeMillis();
+        long readyAt = this.throwReadyAt.getOrDefault(player.getUniqueId(), 0L);
+        if (readyAt > now) {
+            player.sendActionBar(ChatColor.YELLOW + "DISK THROWER: " + ((readyAt - now + 99L) / 100L) / 10.0 + "s");
+            return;
+        }
+
+        double speedMultiplier = 1.0;
+        if (momentumEligible) {
+            Momentum current = this.momentum.remove(player.getUniqueId());
+            if (current != null && current.expiresAtMillis() > now) {
+                speedMultiplier += current.stacks() * MOMENTUM_SPEED_PER_STACK;
+                player.sendActionBar(ChatColor.GREEN + "MOMENTUM: +" + (current.stacks() * 15) + "% kecepatan disk");
+            }
+        }
+
+        this.throwReadyAt.put(player.getUniqueId(), now + THROW_DELAY_MILLIS);
+        Vector direction = player.getEyeLocation().getDirection().normalize();
+        Vector velocity = direction.multiply(0.78 * speedMultiplier);
+        this.spawnProjectile(player, state, player.getEyeLocation().add(direction.clone().multiply(0.45)), velocity, damage, vacuum, momentumEligible);
+        player.getWorld().playSound(player.getLocation(), Sound.ENTITY_SNOWBALL_THROW, 0.85F, 1.35F);
+    }
+
+    private void useDualBeheaded(Player player, MatchState state) {
+        long now = System.currentTimeMillis();
+        long readyAt = this.dualReadyAt.getOrDefault(player.getUniqueId(), 0L);
+        if (readyAt > now) {
+            player.sendActionBar(ChatColor.YELLOW + "DUAL BEHEADED: " + ((readyAt - now + 999L) / 1000L) + "s");
+            return;
+        }
+
+        this.dualReadyAt.put(player.getUniqueId(), now + DUAL_COOLDOWN_MILLIS);
+        Vector forward = player.getEyeLocation().getDirection().normalize();
+        Vector side = new Vector(-forward.getZ(), 0.0, forward.getX());
+        if (side.lengthSquared() < 1.0E-4) {
+            side = new Vector(1.0, 0.0, 0.0);
+        } else {
+            side.normalize();
+        }
+
+        Location origin = player.getEyeLocation().add(forward.clone().multiply(0.45));
+        Vector left = forward.clone().add(side.clone().multiply(-0.13)).normalize().multiply(0.78);
+        Vector right = forward.clone().add(side.clone().multiply(0.13)).normalize().multiply(0.78);
+        this.spawnProjectile(player, state, origin.clone(), left, DUAL_DAMAGE, false, false);
+        this.spawnProjectile(player, state, origin.clone(), right, DUAL_DAMAGE, false, false);
+        player.getWorld().playSound(player.getLocation(), Sound.ITEM_TRIDENT_THROW, 0.9F, 1.2F);
+        player.sendActionBar(ChatColor.AQUA + "DUAL BEHEADED — dua disk dilepaskan!");
+    }
+
+    private void useVacuumDisk(Player player, MatchState state) {
+        long now = System.currentTimeMillis();
+        long readyAt = this.vacuumReadyAt.getOrDefault(player.getUniqueId(), 0L);
+        if (readyAt > now) {
+            player.sendActionBar(ChatColor.YELLOW + "VACUUM DISK: " + ((readyAt - now + 999L) / 1000L) + "s");
+            return;
+        }
+        if (this.fields.stream().anyMatch(field -> field.ownerId().equals(player.getUniqueId()))) {
+            player.sendActionBar(ChatColor.YELLOW + "Masih ada Vacuum Disk aktif.");
+            return;
+        }
+
+        this.vacuumReadyAt.put(player.getUniqueId(), now + VACUUM_COOLDOWN_MILLIS);
+        Vector direction = player.getEyeLocation().getDirection().normalize();
+        this.spawnProjectile(
+            player,
+            state,
+            player.getEyeLocation().add(direction.clone().multiply(0.45)),
+            direction.multiply(0.68),
+            0.0,
+            true,
+            false
+        );
+        player.getWorld().playSound(player.getLocation(), Sound.ENTITY_SNOWBALL_THROW, 0.8F, 0.9F);
+    }
+
+    private void spawnProjectile(
+        Player owner,
+        MatchState state,
+        Location origin,
+        Vector velocity,
+        double damage,
+        boolean vacuum,
+        boolean momentumEligible
+    ) {
+        ItemDisplay display = origin.getWorld().spawn(origin, ItemDisplay.class, entity -> {
+            entity.setItemStack(new ItemStack(Material.MUSIC_DISC_5));
+            entity.setItemDisplayTransform(ItemDisplayTransform.FIXED);
+            entity.setBillboard(Display.Billboard.FIXED);
+            entity.setInvulnerable(true);
+            entity.setGlowing(false);
+        });
+        this.orient(display, velocity);
+        this.projectiles.add(
+            new DiskProjectile(
+                owner.getUniqueId(),
+                state.arenaName,
+                display,
+                velocity.clone(),
+                damage,
+                vacuum,
+                momentumEligible,
+                new HashSet<>(),
+                0,
+                0.0
+            )
+        );
+    }
+
+    private void orient(ItemDisplay display, Vector direction) {
+        if (display == null || !display.isValid() || direction.lengthSquared() < 1.0E-6) {
+            return;
+        }
+        Location location = display.getLocation();
+        location.setDirection(direction);
+        display.teleport(location);
+    }
+
+    private void tick() {
+        long now = System.currentTimeMillis();
+        Iterator<DiskProjectile> projectileIterator = this.projectiles.iterator();
+        while (projectileIterator.hasNext()) {
+            DiskProjectile projectile = projectileIterator.next();
+            Player owner = Bukkit.getPlayer(projectile.ownerId());
+            MatchState state = owner == null ? null : this.activeSpinStrikerMatch(owner);
+            if (owner == null
+                || state == null
+                || !state.arenaName.equalsIgnoreCase(projectile.arenaName())
+                || !projectile.display().isValid()) {
+                projectile.display().remove();
+                projectileIterator.remove();
+                continue;
+            }
+            if (projectile.travelled() >= MAX_TRAVEL) {
+                projectile.display().remove();
+                projectileIterator.remove();
+                continue;
+            }
+            if (projectile.vacuum() && now - projectile.createdAtMillis() > 12000L) {
+                this.landVacuum(projectile, projectile.display().getLocation(), now);
+                projectileIterator.remove();
+                continue;
+            }
+
+            Location current = projectile.display().getLocation();
+            Vector velocity = projectile.velocity().clone();
+            double remaining = MAX_TRAVEL - projectile.travelled();
+            double stepLength = Math.min(velocity.length(), remaining);
+            Vector direction = velocity.clone().normalize();
+            World world = current.getWorld();
+            RayTraceResult blockHit = world.rayTraceBlocks(
+                current,
+                direction,
+                stepLength,
+                FluidCollisionMode.NEVER,
+                true
+            );
+            RayTraceResult entityHit = world.rayTraceEntities(
+                current,
+                direction,
+                stepLength,
+                0.38,
+                entity -> entity instanceof Player target
+                    && this.isEnemy(owner, target, state)
+                    && !projectile.hitTargets().contains(target.getUniqueId())
+            );
+
+            double blockDistance = blockHit == null
+                ? Double.POSITIVE_INFINITY
+                : current.toVector().distance(blockHit.getHitPosition());
+            double entityDistance = entityHit == null
+                ? Double.POSITIVE_INFINITY
+                : current.toVector().distance(entityHit.getHitPosition());
+
+            if (entityHit != null && entityDistance <= blockDistance) {
+                Player target = (Player) entityHit.getHitEntity();
+                Location hitLocation = entityHit.getHitPosition().toLocation(world);
+                projectile.hitTargets().add(target.getUniqueId());
+                if (projectile.vacuum()) {
+                    this.landVacuum(projectile, hitLocation, now);
+                    projectileIterator.remove();
+                    continue;
+                }
+
+                target.damage(projectile.damage(), owner);
+                if (projectile.momentumEligible()) {
+                    this.addMomentum(owner);
+                }
+                target.getWorld().spawnParticle(Particle.CRIT, hitLocation, 8, 0.12, 0.12, 0.12, 0.02);
+                target.getWorld().playSound(hitLocation, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.65F, 1.45F);
+                if (projectile.ricochets() >= MAX_RICOCHETS) {
+                    projectile.display().remove();
+                    projectileIterator.remove();
+                    continue;
+                }
+
+                Vector normal = hitLocation.toVector()
+                    .subtract(target.getLocation().add(0.0, 0.9, 0.0).toVector());
+                if (normal.lengthSquared() < 1.0E-4) {
+                    normal = direction.clone().multiply(-1.0);
+                } else {
+                    normal.normalize();
+                }
+                Vector reflected = this.reflect(velocity, normal);
+                Location next = hitLocation.clone().add(reflected.clone().normalize().multiply(0.12));
+                projectile.display().teleport(next);
+                this.orient(projectile.display(), reflected);
+                projectileIterator.remove();
+                this.projectiles.add(projectile.withMotion(reflected, projectile.ricochets() + 1, projectile.travelled() + Math.max(0.12, entityDistance)));
+                continue;
+            }
+
+            if (blockHit != null) {
+                Location hitLocation = blockHit.getHitPosition().toLocation(world);
+                projectile.addTravelled(blockDistance);
+                if (projectile.vacuum()) {
+                    this.landVacuum(projectile, hitLocation, now);
+                    projectileIterator.remove();
+                    continue;
+                }
+                if (projectile.ricochets() >= MAX_RICOCHETS || blockHit.getHitBlockFace() == null) {
+                    projectile.display().remove();
+                    projectileIterator.remove();
+                    continue;
+                }
+
+                Vector normal = blockHit.getHitBlockFace().getDirection();
+                Vector reflected = this.reflect(velocity, normal);
+                Location next = hitLocation.clone().add(normal.clone().multiply(0.06));
+                projectile.display().teleport(next);
+                this.orient(projectile.display(), reflected);
+                projectileIterator.remove();
+                this.projectiles.add(projectile.withMotion(reflected, projectile.ricochets() + 1, projectile.travelled()));
+                continue;
+            }
+
+            Location next = current.clone().add(direction.clone().multiply(stepLength));
+            projectile.display().teleport(next);
+            this.orient(projectile.display(), velocity);
+            projectile.addTravelled(stepLength);
+        }
+
+        this.tickVacuumFields(now);
+        this.jumpLockUntil.entrySet().removeIf(entry -> entry.getValue() <= now);
+        this.momentum.entrySet().removeIf(entry -> entry.getValue().expiresAtMillis() <= now);
+    }
+
+    private Vector reflect(Vector velocity, Vector normal) {
+        Vector unitNormal = normal.clone().normalize();
+        return velocity.clone().subtract(unitNormal.multiply(2.0 * velocity.dot(unitNormal)));
+    }
+
+    private void addMomentum(Player player) {
+        long now = System.currentTimeMillis();
+        Momentum previous = this.momentum.get(player.getUniqueId());
+        int stacks = previous == null || previous.expiresAtMillis() <= now
+            ? 1
+            : Math.min(MOMENTUM_MAX_STACKS, previous.stacks() + 1);
+        this.momentum.put(player.getUniqueId(), new Momentum(stacks, now + MOMENTUM_WINDOW_MILLIS));
+        player.sendActionBar(ChatColor.GREEN + "MOMENTUM " + stacks + "/2 — hit berikutnya mempercepat disk");
+    }
+
+    private void landVacuum(DiskProjectile projectile, Location hitLocation, long now) {
+        Location floorStart = hitLocation.clone().add(0.0, 0.6, 0.0);
+        RayTraceResult floor = hitLocation.getWorld().rayTraceBlocks(
+            floorStart,
+            new Vector(0.0, -1.0, 0.0),
+            3.0,
+            FluidCollisionMode.NEVER,
+            true
+        );
+        if (floor == null) {
+            projectile.display().remove();
+            return;
+        }
+
+        Location center = floor.getHitPosition().toLocation(hitLocation.getWorld()).add(0.0, 0.12, 0.0);
+        ItemDisplay marker = center.getWorld().spawn(center, ItemDisplay.class, entity -> {
+            entity.setItemStack(new ItemStack(Material.MUSIC_DISC_5));
+            entity.setItemDisplayTransform(ItemDisplayTransform.FIXED);
+            entity.setBillboard(Display.Billboard.FIXED);
+            entity.setGlowing(true);
+            entity.setInvulnerable(true);
+        });
+        projectile.display().remove();
+        this.fields.add(
+            new VacuumField(
+                projectile.ownerId(),
+                projectile.arenaName(),
+                center,
+                marker,
+                now + VACUUM_TELEGRAPH_MILLIS,
+                now + VACUUM_TELEGRAPH_MILLIS + VACUUM_DURATION_MILLIS,
+                false,
+                0L
+            )
+        );
+        center.getWorld().playSound(center, Sound.BLOCK_BEACON_POWER_SELECT, 0.7F, 0.75F);
+    }
+
+    private void tickVacuumFields(long now) {
+        Iterator<VacuumField> iterator = this.fields.iterator();
+        while (iterator.hasNext()) {
+            VacuumField field = iterator.next();
+            Player owner = Bukkit.getPlayer(field.ownerId());
+            MatchState state = owner == null ? null : this.activeSpinStrikerMatch(owner);
+            if (owner == null
+                || state == null
+                || !state.arenaName.equalsIgnoreCase(field.arenaName())
+                || !field.marker().isValid()
+                || now >= field.expiresAtMillis()) {
+                field.marker().remove();
+                iterator.remove();
+                continue;
+            }
+
+            if (now - field.lastVisualAtMillis() >= 200L) {
+                this.drawVacuumRing(field.center(), field.pulsed() ? Particle.END_ROD : Particle.SOUL_FIRE_FLAME);
+                field.setLastVisualAtMillis(now);
+            }
+
+            if (!field.pulsed() && now >= field.pulseAtMillis()) {
+                field.setPulsed(true);
+                field.center().getWorld().playSound(field.center(), Sound.ENTITY_EVOKER_CAST_SPELL, 0.7F, 1.4F);
+                field.center().getWorld().spawnParticle(Particle.SONIC_BOOM, field.center(), 1, 0.0, 0.0, 0.0, 0.0);
+            }
+
+            if (field.pulsed()) {
+                for (Player target : field.center().getWorld().getPlayers()) {
+                    if (!this.isEnemy(owner, target, state)
+                        || target.getLocation().distanceSquared(field.center()) > VACUUM_RADIUS * VACUUM_RADIUS
+                        || !this.hasFieldLineOfSight(field.center(), target)) {
+                        continue;
+                    }
+
+                    target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 25, 0, false, true, true), true);
+                    if (field.firstPulseTargets().add(target.getUniqueId())) {
+                        Vector pull = field.center().toVector().subtract(target.getLocation().toVector());
+                        pull.setY(0.0);
+                        if (pull.lengthSquared() > 1.0E-4) {
+                            target.setVelocity(target.getVelocity().add(pull.normalize().multiply(0.5)));
+                        }
+                        this.jumpLockUntil.put(target.getUniqueId(), now + VACUUM_JUMP_LOCK_MILLIS);
+                        target.sendActionBar(ChatColor.AQUA + "VACUUM DISK — tertarik ke pusat!");
+                    }
+                }
+            }
+        }
+    }
+
+    private boolean hasFieldLineOfSight(Location center, Player target) {
+        Location start = center.clone().add(0.0, 0.25, 0.0);
+        Location end = target.getLocation().add(0.0, 0.9, 0.0);
+        Vector direction = end.toVector().subtract(start.toVector());
+        double distance = direction.length();
+        if (distance < 0.1) {
+            return true;
+        }
+        RayTraceResult hit = center.getWorld().rayTraceBlocks(
+            start,
+            direction.normalize(),
+            distance,
+            FluidCollisionMode.NEVER,
+            true
+        );
+        return hit == null;
+    }
+
+    private void drawVacuumRing(Location center, Particle particle) {
+        World world = center.getWorld();
+        for (int i = 0; i < 24; i++) {
+            double angle = Math.PI * 2.0 * i / 24.0;
+            double x = Math.cos(angle) * VACUUM_RADIUS;
+            double z = Math.sin(angle) * VACUUM_RADIUS;
+            world.spawnParticle(particle, center.clone().add(x, 0.12, z), 1, 0.0, 0.0, 0.0, 0.0);
+        }
+    }
+
+    private void removeOwnedObjects(UUID ownerId) {
+        this.projectiles.removeIf(projectile -> {
+            if (projectile.ownerId().equals(ownerId)) {
+                projectile.display().remove();
+                return true;
+            }
+            return false;
+        });
+        this.fields.removeIf(field -> {
+            if (field.ownerId().equals(ownerId)) {
+                field.marker().remove();
+                return true;
+            }
+            return false;
+        });
+    }
+
+    void cleanup() {
+        if (this.tickTask != null) {
+            this.tickTask.cancel();
+        }
+        for (DiskProjectile projectile : this.projectiles) {
+            projectile.display().remove();
+        }
+        for (VacuumField field : this.fields) {
+            field.marker().remove();
+        }
+        this.projectiles.clear();
+        this.fields.clear();
+        this.throwReadyAt.clear();
+        this.dualReadyAt.clear();
+        this.vacuumReadyAt.clear();
+        this.momentum.clear();
+        this.jumpLockUntil.clear();
+    }
+
+    private record Momentum(int stacks, long expiresAtMillis) {
+    }
+
+    private static final class DiskProjectile {
+        private final UUID ownerId;
+        private final String arenaName;
+        private final ItemDisplay display;
+        private final Vector velocity;
+        private final double damage;
+        private final boolean vacuum;
+        private final boolean momentumEligible;
+        private final Set<UUID> hitTargets;
+        private final int ricochets;
+        private double travelled;
+        private final long createdAtMillis;
+
+        private DiskProjectile(
+            UUID ownerId,
+            String arenaName,
+            ItemDisplay display,
+            Vector velocity,
+            double damage,
+            boolean vacuum,
+            boolean momentumEligible,
+            Set<UUID> hitTargets,
+            int ricochets,
+            double travelled
+        ) {
+            this.ownerId = ownerId;
+            this.arenaName = arenaName;
+            this.display = display;
+            this.velocity = velocity;
+            this.damage = damage;
+            this.vacuum = vacuum;
+            this.momentumEligible = momentumEligible;
+            this.hitTargets = hitTargets;
+            this.ricochets = ricochets;
+            this.travelled = travelled;
+            this.createdAtMillis = System.currentTimeMillis();
+        }
+
+        UUID ownerId() { return this.ownerId; }
+        String arenaName() { return this.arenaName; }
+        ItemDisplay display() { return this.display; }
+        Vector velocity() { return this.velocity; }
+        double damage() { return this.damage; }
+        boolean vacuum() { return this.vacuum; }
+        boolean momentumEligible() { return this.momentumEligible; }
+        Set<UUID> hitTargets() { return this.hitTargets; }
+        int ricochets() { return this.ricochets; }
+        double travelled() { return this.travelled; }
+        long createdAtMillis() { return this.createdAtMillis; }
+        void addTravelled(double distance) { this.travelled += Math.max(0.0, distance); }
+
+        DiskProjectile withMotion(Vector newVelocity, int newRicochets, double newTravelled) {
+            DiskProjectile next = new DiskProjectile(
+                this.ownerId,
+                this.arenaName,
+                this.display,
+                newVelocity,
+                this.damage,
+                this.vacuum,
+                this.momentumEligible,
+                this.hitTargets,
+                newRicochets,
+                newTravelled
+            );
+            return next;
+        }
+    }
+
+    private static final class VacuumField {
+        private final UUID ownerId;
+        private final String arenaName;
+        private final Location center;
+        private final ItemDisplay marker;
+        private final long pulseAtMillis;
+        private final long expiresAtMillis;
+        private boolean pulsed;
+        private long lastVisualAtMillis;
+        private final Set<UUID> firstPulseTargets = new HashSet<>();
+
+        private VacuumField(
+            UUID ownerId,
+            String arenaName,
+            Location center,
+            ItemDisplay marker,
+            long pulseAtMillis,
+            long expiresAtMillis,
+            boolean pulsed,
+            long lastVisualAtMillis
+        ) {
+            this.ownerId = ownerId;
+            this.arenaName = arenaName;
+            this.center = center;
+            this.marker = marker;
+            this.pulseAtMillis = pulseAtMillis;
+            this.expiresAtMillis = expiresAtMillis;
+            this.pulsed = pulsed;
+            this.lastVisualAtMillis = lastVisualAtMillis;
+        }
+
+        UUID ownerId() { return this.ownerId; }
+        String arenaName() { return this.arenaName; }
+        Location center() { return this.center; }
+        ItemDisplay marker() { return this.marker; }
+        long pulseAtMillis() { return this.pulseAtMillis; }
+        long expiresAtMillis() { return this.expiresAtMillis; }
+        boolean pulsed() { return this.pulsed; }
+        void setPulsed(boolean value) { this.pulsed = value; }
+        long lastVisualAtMillis() { return this.lastVisualAtMillis; }
+        void setLastVisualAtMillis(long value) { this.lastVisualAtMillis = value; }
+        Set<UUID> firstPulseTargets() { return this.firstPulseTargets; }
+    }
+}
