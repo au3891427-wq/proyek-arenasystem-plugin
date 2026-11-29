@@ -2,7 +2,8 @@ name: Build Paper 26.3 Plugin (JDK 25 + Maven 3.10.2)
 
 on:
   push:
-    branches: [ main ]
+    branches:
+      - work/spinstriker-client-input-0.2.10.11
   pull_request:
     branches: [ main ]
   workflow_dispatch:
@@ -10,7 +11,7 @@ on:
 # Canonical Paper server-plugin project.
 # Update this one path if the Maven project is moved or renamed.
 env:
-  PLUGIN_PROJECT_DIR: arenaSystem_Bukkit-0.2.9.8
+  PLUGIN_PROJECT_DIR: "arenaSystem_Bukkit-0.2.10.8 sources"
 
 jobs:
   build:
@@ -81,7 +82,7 @@ jobs:
           PAPER_API_VERSION="${PROJECT_METADATA[2]}"
           SOURCE_DIRECTORY="${PROJECT_METADATA[3]}"
           RESOURCE_DIRECTORY="${PROJECT_METADATA[4]}"
-          SOURCE_PATH="$SOURCE_DIRECTORY/ArenaGenerator.java"
+          SOURCE_PATH="$SOURCE_DIRECTORY/hadziq/arenasystem/ArenaGenerator.java"
           PLUGIN_YML="$RESOURCE_DIRECTORY/plugin.yml"
 
           test -d "$SOURCE_DIRECTORY" || { echo "::error::Maven source directory not found: $SOURCE_DIRECTORY"; exit 1; }
