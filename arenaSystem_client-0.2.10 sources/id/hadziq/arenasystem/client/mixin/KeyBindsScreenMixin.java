@@ -70,7 +70,7 @@ abstract class KeyBindsScreenMixin {
         KeyMapping pending = this.arenasystem$pendingMapping;
         if (pending != null) {
             KeybindChordConfig.setRequiredModifiers(pending.getName(), this.arenasystem$pendingModifiers);
-            ((KeyBindsScreen)this).refreshKeybindLabels();
+            ((KeyBindsScreenAccessor)(Object)this).arenasystem$refreshKeybindLabels();
             this.arenasystem$pendingMapping = null;
             this.arenasystem$pendingModifiers = 0;
         }
