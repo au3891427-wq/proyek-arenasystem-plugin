@@ -240,10 +240,33 @@ final class SpinStrikerListener implements Listener {
             }
         }
 
+        ItemStack heldDisk = null;
+        int returnSlot = -1;
+        if (momentumEligible && !vacuum) {
+            returnSlot = player.getInventory().getHeldItemSlot();
+            ItemStack held = player.getInventory().getItem(returnSlot);
+            if (!"disk_thrower".equals(this.readItemId(held))) {
+                player.sendActionBar(ChatColor.RED + "Disk Thrower tidak ditemukan di slot tangan.");
+                return;
+            }
+            heldDisk = held.clone();
+            player.getInventory().setItem(returnSlot, null);
+        }
+
         this.throwReadyAt.put(player.getUniqueId(), now + THROW_DELAY_MILLIS);
         Vector direction = player.getEyeLocation().getDirection().normalize();
         Vector velocity = direction.multiply(0.78 * speedMultiplier);
-        this.spawnProjectile(player, state, player.getEyeLocation().add(direction.clone().multiply(0.45)), velocity, damage, vacuum, momentumEligible);
+        this.spawnProjectile(
+            player,
+            state,
+            player.getEyeLocation().add(direction.clone().multiply(0.45)),
+            velocity,
+            damage,
+            vacuum,
+            momentumEligible,
+            heldDisk,
+            returnSlot
+        );
         player.getWorld().playSound(player.getLocation(), Sound.ENTITY_SNOWBALL_THROW, 0.85F, 1.35F);
     }
 
@@ -308,6 +331,20 @@ final class SpinStrikerListener implements Listener {
         boolean vacuum,
         boolean momentumEligible
     ) {
+        this.spawnProjectile(owner, state, origin, velocity, damage, vacuum, momentumEligible, null, -1);
+    }
+
+    private void spawnProjectile(
+        Player owner,
+        MatchState state,
+        Location origin,
+        Vector velocity,
+        double damage,
+        boolean vacuum,
+        boolean momentumEligible,
+        ItemStack returnItem,
+        int returnSlot
+    ) {
         ItemDisplay display = origin.getWorld().spawn(origin, ItemDisplay.class, entity -> {
             entity.setItemStack(new ItemStack(Material.MUSIC_DISC_5));
             entity.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
@@ -327,7 +364,9 @@ final class SpinStrikerListener implements Listener {
                 momentumEligible,
                 new HashSet<>(),
                 0,
-                0.0
+                0.0,
+                returnItem,
+                returnSlot
             )
         );
     }
@@ -356,9 +395,14 @@ final class SpinStrikerListener implements Listener {
                 projectileIterator.remove();
                 continue;
             }
+            if (projectile.returning()) {
+                if (this.tickReturningProjectile(projectile, owner, state)) {
+                    projectileIterator.remove();
+                }
+                continue;
+            }
             if (projectile.travelled() >= MAX_TRAVEL) {
-                projectile.display().remove();
-                projectileIterator.remove();
+                projectile.beginReturn();
                 continue;
             }
             if (projectile.vacuum() && now - projectile.createdAtMillis() > 12000L) {
@@ -413,26 +457,12 @@ final class SpinStrikerListener implements Listener {
                 }
                 target.getWorld().spawnParticle(Particle.CRIT, hitLocation, 8, 0.12, 0.12, 0.12, 0.02);
                 target.getWorld().playSound(hitLocation, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.65F, 1.45F);
-                if (projectile.ricochets() >= MAX_RICOCHETS) {
-                    projectile.display().remove();
-                    projectileIterator.remove();
-                    continue;
-                }
 
-                Vector normal = hitLocation.toVector()
-                    .subtract(target.getLocation().add(0.0, 0.9, 0.0).toVector());
-                if (normal.lengthSquared() < 1.0E-4) {
-                    normal = direction.clone().multiply(-1.0);
-                } else {
-                    normal.normalize();
-                }
-                Vector reflected = this.reflect(velocity, normal);
-                Location next = hitLocation.clone().add(reflected.clone().normalize().multiply(0.12));
+                Location next = hitLocation.clone().add(direction.clone().multiply(0.12));
                 projectile.display().teleport(next);
-                this.orient(projectile.display(), reflected);
-                projectile.setMotion(reflected);
-                projectile.incrementRicochets();
-                projectile.addTravelled(Math.max(0.12, entityDistance));
+                this.orient(projectile.display(), direction);
+                projectile.addTravelled(Math.max(0.12, entityDistance + 0.12));
+                projectile.addPathPoint(next);
                 continue;
             }
 
@@ -444,9 +474,10 @@ final class SpinStrikerListener implements Listener {
                     projectileIterator.remove();
                     continue;
                 }
+                projectile.addPathPoint(hitLocation);
                 if (projectile.ricochets() >= MAX_RICOCHETS || blockHit.getHitBlockFace() == null) {
-                    projectile.display().remove();
-                    projectileIterator.remove();
+                    projectile.display().teleport(hitLocation);
+                    projectile.beginReturn();
                     continue;
                 }
 
@@ -457,6 +488,7 @@ final class SpinStrikerListener implements Listener {
                 this.orient(projectile.display(), reflected);
                 projectile.setMotion(reflected);
                 projectile.incrementRicochets();
+                projectile.addPathPoint(next);
                 continue;
             }
 
@@ -464,11 +496,94 @@ final class SpinStrikerListener implements Listener {
             projectile.display().teleport(next);
             this.orient(projectile.display(), velocity);
             projectile.addTravelled(stepLength);
+            projectile.addPathPoint(next);
         }
 
         this.tickVacuumFields(now);
         this.jumpLockUntil.entrySet().removeIf(entry -> entry.getValue() <= now);
         this.momentum.entrySet().removeIf(entry -> entry.getValue().expiresAtMillis() <= now);
+    }
+
+    private boolean tickReturningProjectile(DiskProjectile projectile, Player owner, MatchState state) {
+        Location current = projectile.display().getLocation();
+        if (projectile.returnPathIndex() < 0) {
+            this.restoreReturnedDisk(projectile, owner);
+            projectile.display().remove();
+            owner.getWorld().playSound(owner.getLocation(), Sound.ITEM_TRIDENT_RETURN, 0.7F, 1.25F);
+            return true;
+        }
+
+        Location waypoint = projectile.path().get(projectile.returnPathIndex());
+        Vector offset = waypoint.toVector().subtract(current.toVector());
+        double distance = offset.length();
+        if (distance < 0.08) {
+            projectile.advanceReturnPath();
+            return projectile.returnPathIndex() < 0
+                && this.finishReturningProjectile(projectile, owner);
+        }
+
+        Vector direction = offset.normalize();
+        double stepLength = Math.min(projectile.velocity().length(), distance);
+        RayTraceResult entityHit = current.getWorld().rayTraceEntities(
+            current,
+            direction,
+            stepLength,
+            0.38,
+            entity -> entity instanceof Player target
+                && this.isEnemy(owner, target, state)
+                && !projectile.hitTargets().contains(target.getUniqueId())
+        );
+        if (entityHit != null) {
+            Player target = (Player) entityHit.getHitEntity();
+            projectile.hitTargets().add(target.getUniqueId());
+            target.damage(projectile.damage(), owner);
+            if (projectile.momentumEligible()) {
+                this.addMomentum(owner);
+            }
+            Location hitLocation = entityHit.getHitPosition().toLocation(current.getWorld());
+            target.getWorld().spawnParticle(Particle.CRIT, hitLocation, 8, 0.12, 0.12, 0.12, 0.02);
+            target.getWorld().playSound(hitLocation, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.65F, 1.45F);
+        }
+
+        Location next = current.clone().add(direction.multiply(stepLength));
+        projectile.display().teleport(next);
+        this.orient(projectile.display(), waypoint.toVector().subtract(current.toVector()));
+        if (next.distanceSquared(waypoint) <= 0.0064) {
+            projectile.advanceReturnPath();
+        }
+
+        if (projectile.returnPathIndex() < 0) {
+            return this.finishReturningProjectile(projectile, owner);
+        }
+        return false;
+    }
+
+    private boolean finishReturningProjectile(DiskProjectile projectile, Player owner) {
+        this.restoreReturnedDisk(projectile, owner);
+        projectile.display().remove();
+        owner.getWorld().playSound(owner.getLocation(), Sound.ITEM_TRIDENT_RETURN, 0.7F, 1.25F);
+        return true;
+    }
+
+    private void restoreReturnedDisk(DiskProjectile projectile, Player owner) {
+        ItemStack disk = projectile.takeReturnItem();
+        if (disk == null) {
+            return;
+        }
+
+        int slot = projectile.returnSlot();
+        if (slot >= 0 && slot < owner.getInventory().getSize()) {
+            ItemStack existing = owner.getInventory().getItem(slot);
+            if (existing == null || existing.getType().isAir()) {
+                owner.getInventory().setItem(slot, disk);
+                return;
+            }
+        }
+
+        Map<Integer, ItemStack> leftovers = owner.getInventory().addItem(disk);
+        for (ItemStack leftover : leftovers.values()) {
+            owner.getWorld().dropItemNaturally(owner.getLocation(), leftover);
+        }
     }
 
     private Vector reflect(Vector velocity, Vector normal) {
@@ -603,8 +718,12 @@ final class SpinStrikerListener implements Listener {
     }
 
     private void removeOwnedObjects(UUID ownerId) {
+        Player owner = Bukkit.getPlayer(ownerId);
         this.projectiles.removeIf(projectile -> {
             if (projectile.ownerId().equals(ownerId)) {
+                if (owner != null) {
+                    this.restoreReturnedDisk(projectile, owner);
+                }
                 projectile.display().remove();
                 return true;
             }
@@ -624,6 +743,10 @@ final class SpinStrikerListener implements Listener {
             this.tickTask.cancel();
         }
         for (DiskProjectile projectile : this.projectiles) {
+            Player owner = Bukkit.getPlayer(projectile.ownerId());
+            if (owner != null) {
+                this.restoreReturnedDisk(projectile, owner);
+            }
             projectile.display().remove();
         }
         for (VacuumField field : this.fields) {
@@ -653,6 +776,11 @@ final class SpinStrikerListener implements Listener {
         private int ricochets;
         private double travelled;
         private final long createdAtMillis;
+        private ItemStack returnItem;
+        private final int returnSlot;
+        private final List<Location> path = new ArrayList<>();
+        private boolean returning;
+        private int returnPathIndex = -1;
 
         private DiskProjectile(
             UUID ownerId,
@@ -664,7 +792,9 @@ final class SpinStrikerListener implements Listener {
             boolean momentumEligible,
             Set<UUID> hitTargets,
             int ricochets,
-            double travelled
+            double travelled,
+            ItemStack returnItem,
+            int returnSlot
         ) {
             this.ownerId = ownerId;
             this.arenaName = arenaName;
@@ -677,6 +807,9 @@ final class SpinStrikerListener implements Listener {
             this.ricochets = ricochets;
             this.travelled = travelled;
             this.createdAtMillis = System.currentTimeMillis();
+            this.returnItem = returnItem == null ? null : returnItem.clone();
+            this.returnSlot = returnSlot;
+            this.path.add(display.getLocation().clone());
         }
 
         UUID ownerId() { return this.ownerId; }
@@ -691,6 +824,23 @@ final class SpinStrikerListener implements Listener {
         double travelled() { return this.travelled; }
         long createdAtMillis() { return this.createdAtMillis; }
         void addTravelled(double distance) { this.travelled += Math.max(0.0, distance); }
+        boolean returning() { return this.returning; }
+        List<Location> path() { return this.path; }
+        int returnPathIndex() { return this.returnPathIndex; }
+        int returnSlot() { return this.returnSlot; }
+        void addPathPoint(Location location) { this.path.add(location.clone()); }
+        void beginReturn() {
+            if (!this.returning) {
+                this.returning = true;
+                this.returnPathIndex = this.path.size() - 2;
+            }
+        }
+        void advanceReturnPath() { this.returnPathIndex--; }
+        ItemStack takeReturnItem() {
+            ItemStack item = this.returnItem;
+            this.returnItem = null;
+            return item;
+        }
 
         void setMotion(Vector newVelocity) { this.velocity = newVelocity.clone(); }
         void incrementRicochets() { this.ricochets++; }
