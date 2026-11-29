@@ -127,20 +127,17 @@ public final class ArenaSystemKeybinds {
                     && KeybindModifierMatcher.matchesExactly(
                         classSkillModifiers, KeybindChordConfig.getRequiredModifiers(classSkillItemKey.getName())
                     );
-                int pressedCount = (primaryChordPressed ? 1 : 0)
-                    + (secondaryChordPressed ? 1 : 0)
-                    + (classSkillItemChordPressed ? 1 : 0);
-                if (pressedCount == 1) {
-                    if (primaryChordPressed && isDebounceReady(now, lastPrimaryInput)) {
-                        lastPrimaryInput = now;
-                        triggerPrimarySkill();
-                    } else if (secondaryChordPressed && isDebounceReady(now, lastSecondaryInput)) {
-                        lastSecondaryInput = now;
-                        triggerSecondarySkill();
-                    } else if (classSkillItemChordPressed && isDebounceReady(now, lastClassSkillItemInput)) {
-                        lastClassSkillItemInput = now;
-                        triggerClassSkillItem(client, player);
-                    }
+                if (primaryChordPressed && isDebounceReady(now, lastPrimaryInput)) {
+                    lastPrimaryInput = now;
+                    triggerPrimarySkill();
+                }
+                if (secondaryChordPressed && isDebounceReady(now, lastSecondaryInput)) {
+                    lastSecondaryInput = now;
+                    triggerSecondarySkill();
+                }
+                if (classSkillItemChordPressed && isDebounceReady(now, lastClassSkillItemInput)) {
+                    lastClassSkillItemInput = now;
+                    triggerClassSkillItem(client, player);
                 }
             }
         }
