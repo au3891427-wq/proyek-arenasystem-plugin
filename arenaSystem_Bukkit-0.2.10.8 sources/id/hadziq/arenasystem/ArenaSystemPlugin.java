@@ -121,6 +121,7 @@ public final class ArenaSystemPlugin extends JavaPlugin implements Listener {
     PlayerArenaListener playerArenaListener;
     ClassAbilityListener classAbilityListener;
     ClassPassiveManager classPassiveManager;
+    SpinStrikerListener spinStrikerListener;
     PluginUpdateNotifier updateNotifier;
     BukkitTask relicCarrierMovementTask;
     private final ConfigTransaction.ConfigAccess configAccess = new ConfigTransaction.ConfigAccess()    // $VF: Compiled from ArenaSystemPlugin.java
@@ -256,6 +257,7 @@ public final class ArenaSystemPlugin extends JavaPlugin implements Listener {
         pm.registerEvents(this.classAbilityListener, this);
         this.classPassiveManager = new ClassPassiveManager(this);
         pm.registerEvents(this.classPassiveManager, this);
+        this.spinStrikerListener = new SpinStrikerListener(this);
         this.relicCarrierMovementTask = Bukkit.getScheduler()
             .runTaskTimer(this, this::enforceRelicCarrierMovement, 1L, 1L);
         this.loadArenas();
@@ -366,6 +368,10 @@ public final class ArenaSystemPlugin extends JavaPlugin implements Listener {
 
         if (this.classPassiveManager != null) {
             this.classPassiveManager.cleanupAll();
+        }
+
+        if (this.spinStrikerListener != null) {
+            this.spinStrikerListener.cleanup();
         }
 
         for (MatchState match : new ArrayList<>(this.matches.values())) {
@@ -4359,6 +4365,41 @@ public final class ArenaSystemPlugin extends JavaPlugin implements Listener {
                         )
                     );
                 break;
+            case "spinstriker":
+                player.getInventory().setArmorContents(
+                    new ItemStack[]{
+                        new ItemStack(Material.LEATHER_BOOTS),
+                        new ItemStack(Material.LEATHER_LEGGINGS),
+                        new ItemStack(Material.LEATHER_CHESTPLATE),
+                        new ItemStack(Material.LEATHER_HELMET)
+                    }
+                );
+                player.getInventory().setItem(0, SpinStrikerListener.createItem(
+                    this,
+                    "disk_thrower",
+                    Material.MUSIC_DISC_5,
+                    ChatColor.AQUA + "Disk Thrower",
+                    "Lempar disk yang dapat memantul",
+                    "4 damage | Jarak total maks. 18 blok | Jeda 1,15 detik"
+                ));
+                player.getInventory().setItem(2, SpinStrikerListener.createItem(
+                    this,
+                    "dual_beheaded",
+                    Material.FIREWORK_STAR,
+                    ChatColor.LIGHT_PURPLE + "Dual Beheaded",
+                    "Lempar dua disk dengan sebaran kecil",
+                    "2,4 damage per disk | Cooldown: 25 detik"
+                ));
+                player.getInventory().setItem(7, SpinStrikerListener.createItem(
+                    this,
+                    "vacuum_disk",
+                    Material.HEART_OF_THE_SEA,
+                    ChatColor.DARK_AQUA + "Vacuum Disk",
+                    "Buat zona tarik yang menghambat lawan",
+                    "Radius 3,5 | Slowness I | Cooldown: 29 detik"
+                ));
+                player.getInventory().setItem(8, new ItemStack(Material.COOKED_BEEF, 8));
+                break;
             case "demoman":
                 player.getInventory()
                     .setItem(
@@ -4595,10 +4636,10 @@ public final class ArenaSystemPlugin extends JavaPlugin implements Listener {
     }
 
     void openClassMenu(Player player, ArenaData arena, MatchState state, int requestedPage) {
-        int page = Math.max(0, Math.min(1, requestedPage));
+        int page = Math.max(0, Math.min(2, requestedPage));
         ClassMenuHolder holder = new ClassMenuHolder(arena.name, page);
         Inventory menu = Bukkit.createInventory(
-            holder, 27, ChatColor.DARK_AQUA + "Pilih Class " + ChatColor.GRAY + "(" + (page + 1) + "/2)"
+            holder, 27, ChatColor.DARK_AQUA + "Pilih Class " + ChatColor.GRAY + "(" + (page + 1) + "/3)"
         );
         holder.inventory = menu;
         ItemStack filler = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
@@ -4613,13 +4654,15 @@ public final class ArenaSystemPlugin extends JavaPlugin implements Listener {
         }
 
         int[] classSlots = new int[]{10, 12, 14, 16};
-        String[] classIds = page == 0
-            ? new String[]{"knight", "tank", "archer", "sniper"}
-            : new String[]{"assassin", "ninja", "boxer", "demoman"};
+        String[] classIds = switch (page) {
+            case 0 -> new String[]{"knight", "tank", "archer", "sniper"};
+            case 1 -> new String[]{"assassin", "ninja", "boxer", "demoman"};
+            default -> new String[]{"spinstriker"};
+        };
 
         for (int i = 0; i < classIds.length; i++) {
             String classId = classIds[i];
-            int slot = classSlots[i];
+            int slot = page == 2 ? 13 : classSlots[i];
             holder.classBySlot.put(slot, classId);
             menu.setItem(slot, this.classMenuCard(classId));
         }
@@ -4640,17 +4683,19 @@ public final class ArenaSystemPlugin extends JavaPlugin implements Listener {
             22,
             this.classMenuNavigationItem(
                 Material.BOOK,
-                ChatColor.AQUA + "Halaman " + (page + 1) + " dari 2",
-                page == 0 ? "Class dasar" : "Class spesialis"
+                ChatColor.AQUA + "Halaman " + (page + 1) + " dari 3",
+                page == 0 ? "Class dasar" : (page == 1 ? "Class spesialis" : "Class baru")
             )
         );
         menu.setItem(
             26,
-            page < 1
+            page < 2
                 ? this.classMenuNavigationItem(
                     Material.ARROW,
-                    ChatColor.GREEN + "Next — Class Lainnya",
-                    "Klik untuk melihat Assassin, Ninja, Boxer, dan Demoman"
+                    ChatColor.GREEN + (page == 0 ? "Next — Class Lainnya" : "Next — SpinStriker"),
+                    page == 0
+                        ? "Klik untuk melihat Assassin, Ninja, Boxer, dan Demoman"
+                        : "Klik untuk melihat class SpinStriker"
                 )
                 : this.classMenuNavigationItem(
                     Material.BARRIER,
@@ -4662,7 +4707,7 @@ public final class ArenaSystemPlugin extends JavaPlugin implements Listener {
     }
 
     void openClassMenuPage(Player player, String arenaName, int requestedPage) {
-        if (requestedPage >= 0 && requestedPage <= 1) {
+        if (requestedPage >= 0 && requestedPage <= 2) {
             for (MatchState state : this.matches.values()) {
                 if (state.preparing
                     && state.teams.containsKey(player.getUniqueId())
@@ -4750,6 +4795,15 @@ public final class ArenaSystemPlugin extends JavaPlugin implements Listener {
                 "Pocket Bomb + armor campuran",
                 "Ledakan khusus tanpa merusak terrain",
                 "Skill: Dynamite Burst + Blast Mine"
+            );
+            case "spinstriker" -> this.classMenuItem(
+                Material.MUSIC_DISC_5,
+                ChatColor.AQUA + "SpinStriker",
+                "Petarung jarak menengah yang mengandalkan pantulan",
+                "20 HP | Full leather | Attack Speed 4.0",
+                "Disk Thrower 4 damage | Jarak total maks. 18 blok",
+                "Skill: Dual Beheaded + Vacuum Disk",
+                "Passive: Momentum — hit disk mempercepat lemparan berikutnya"
             );
             default -> this.classMenuItem(
                 Material.BARRIER, ChatColor.RED + "Class tidak ditemukan", "Silakan laporkan masalah ini kepada admin"
@@ -4875,9 +4929,9 @@ public final class ArenaSystemPlugin extends JavaPlugin implements Listener {
             selected = "assassin";
         }
 
-        if (!Set.of("knight", "archer", "sniper", "tank", "assassin", "ninja", "boxer", "demoman").contains(selected)) {
+        if (!Set.of("knight", "archer", "sniper", "tank", "assassin", "ninja", "boxer", "demoman", "spinstriker").contains(selected)) {
             player.sendMessage(
-                ChatColor.YELLOW + "Class tersedia: knight, tank, archer, sniper, assassin, ninja, boxer, demoman."
+                ChatColor.YELLOW + "Class tersedia: knight, tank, archer, sniper, assassin, ninja, boxer, demoman, spinstriker."
             );
         } else {
             for (MatchState state : this.matches.values()) {
