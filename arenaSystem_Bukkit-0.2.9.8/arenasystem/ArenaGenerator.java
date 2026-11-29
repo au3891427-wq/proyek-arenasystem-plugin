@@ -2,10 +2,12 @@ package id.hadziq.arenasystem;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -346,10 +348,70 @@ final class ArenaGenerator {
         private static void buildRelicTacticalRoutes(
         World world, ArenaData arena, TerrainProfile terrain, Map<BlockPos, BlockEdit> edits, int teamCount
     ) {
-        for (RelicRushRouteLayout.Segment segment
-            : RelicRushRouteLayout.segments(teamCount, arena.spawnOffset, terrain.radius())) {
+        List<RelicRushRouteLayout.Segment> segments =
+            RelicRushRouteLayout.segments(teamCount, arena.spawnOffset, terrain.radius());
+        for (RelicRushRouteLayout.Segment segment : segments) {
             paintRelicSegment(world, arena, terrain, edits, segment);
         }
+        buildRelicCorridorWalls(world, arena, terrain, edits, segments);
+    }
+
+    private static void buildRelicCorridorWalls(
+        World world, ArenaData arena, TerrainProfile terrain, Map<BlockPos, BlockEdit> edits,
+        List<RelicRushRouteLayout.Segment> segments
+    ) {
+        Set<Long> walkable = new HashSet<>();
+        for (RelicRushRouteLayout.Segment segment : segments) {
+            RelicRushRouteLayout.Point start = segment.start();
+            RelicRushRouteLayout.Point end = segment.end();
+            int steps = Math.max(1, Math.max(Math.abs(end.x() - start.x()), Math.abs(end.z() - start.z())));
+            int halfWidth = segment.width() / 2;
+            for (int step = 0; step <= steps; step++) {
+                int x = (int)Math.round(start.x() + (end.x() - start.x()) * ((double)step / steps));
+                int z = (int)Math.round(start.z() + (end.z() - start.z()) * ((double)step / steps));
+                for (int dx = -halfWidth; dx <= halfWidth; dx++) {
+                    for (int dz = -halfWidth; dz <= halfWidth; dz++) {
+                        int px = x + dx;
+                        int pz = z + dz;
+                        if (Math.abs(px) <= terrain.radius() && Math.abs(pz) <= terrain.radius()) {
+                            walkable.add(routeCellKey(px, pz));
+                        }
+                    }
+                }
+            }
+        }
+
+        int[][] directions = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        Set<Long> boundary = new HashSet<>();
+        for (long cell : walkable) {
+            int x = (int)(cell >> 32);
+            int z = (int)cell;
+            for (int[] direction : directions) {
+                int wallX = x + direction[0];
+                int wallZ = z + direction[1];
+                if (Math.abs(wallX) <= terrain.radius() - 1
+                    && Math.abs(wallZ) <= terrain.radius() - 1
+                    && !walkable.contains(routeCellKey(wallX, wallZ))) {
+                    boundary.add(routeCellKey(wallX, wallZ));
+                }
+            }
+        }
+
+        for (long cell : boundary) {
+            int x = (int)(cell >> 32);
+            int z = (int)cell;
+            int baseY = terrain.heightAt(x, z) - arena.centerY;
+            Material wall = Math.floorMod(x * 31 + z * 17, 5) == 0
+                ? Material.MOSSY_STONE_BRICKS : Material.STONE_BRICKS;
+            for (int height = 1; height <= 6; height++) {
+                addAir(world, arena, edits, x, baseY + height, z,
+                    height == 6 ? Material.STONE_BRICK_WALL : wall);
+            }
+        }
+    }
+
+    private static long routeCellKey(int x, int z) {
+        return ((long)x << 32) ^ (z & 0xffffffffL);
     }
 
     private static void paintRelicSegment(
@@ -379,7 +441,9 @@ final class ArenaGenerator {
                         edits,
                         x + dx,
                         z + dz,
-                        edge == halfWidth ? Material.CUT_SANDSTONE : Material.SMOOTH_SANDSTONE
+                        segment.type() == RelicRushRouteLayout.Type.SECRET
+                            ? (edge == halfWidth ? Material.MOSSY_COBBLESTONE : Material.COARSE_DIRT)
+                            : (edge == halfWidth ? Material.CUT_SANDSTONE : Material.SMOOTH_SANDSTONE)
                     );
                 }
             }

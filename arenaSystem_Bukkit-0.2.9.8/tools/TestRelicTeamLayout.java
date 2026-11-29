@@ -17,7 +17,7 @@ public final class TestRelicTeamLayout {
         verifySanctumGateAlignment();
         verifyAltarGateAccess();
         verifyRouteInputBounds();
-        System.out.println("Relic Rush team layout and connected route geometry tests passed.");
+        System.out.println("Relic Rush team layout, secret links, and connected route geometry tests passed.");
     }
 
     private static void verifyThreeTeamTriangle() {
@@ -55,6 +55,7 @@ public final class TestRelicTeamLayout {
             int main = 0;
             int rotation = 0;
             int contestation = 0;
+            int secret = 0;
             if (segments.size() < 100) {
                 throw new AssertionError(teamCount + "-team route network is too small: " + segments.size());
             }
@@ -69,13 +70,14 @@ public final class TestRelicTeamLayout {
                     case MAIN -> main++;
                     case ROTATION -> rotation++;
                     case CONTESTATION -> contestation++;
+                    case SECRET -> secret++;
                 }
             }
 
-            if (main < 20 || rotation < teamCount * 3 || contestation < 80) {
+            if (main < 20 || rotation < teamCount * 3 || contestation < 80 || secret < teamCount * 2) {
                 throw new AssertionError(
                     teamCount + "-team network lacks main/rotation/contestation links: "
-                        + main + "/" + rotation + "/" + contestation
+                        + main + "/" + rotation + "/" + contestation + "/" + secret
                 );
             }
             if (cells.stream().anyMatch(TestRelicTeamLayout::insideAltarFootprint)) {

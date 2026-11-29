@@ -12,7 +12,8 @@ final class RelicRushRouteLayout {
     enum Type {
         MAIN,
         ROTATION,
-        CONTESTATION
+        CONTESTATION,
+        SECRET
     }
 
     record Point(int x, int z) {
@@ -81,6 +82,16 @@ final class RelicRushRouteLayout {
             addPolyline(out, northToMiddle, scale, mirrorX, -1, Type.ROTATION);
             addPolyline(out, upperContestation, scale, mirrorX, 1, Type.CONTESTATION);
             addPolyline(out, upperContestation, scale, mirrorX, -1, Type.CONTESTATION);
+            addPolyline(
+                out,
+                new int[][]{{-31, -14}, {-27, -10}, {-23, -8}, {-19, -10}, {-16, -14}},
+                scale, mirrorX, 1, Type.SECRET
+            );
+            addPolyline(
+                out,
+                new int[][]{{-31, 14}, {-27, 10}, {-23, 8}, {-19, 10}, {-16, 14}},
+                scale, mirrorX, 1, Type.SECRET
+            );
         }
     }
 
@@ -118,6 +129,13 @@ final class RelicRushRouteLayout {
             addLocalPolyline(
                 out, connectorRadial, connectorLateral, scale,
                 outwardX, outwardZ, tangentX, tangentZ, Type.ROTATION
+            );
+            // Concealed cross-link: a narrow, offset connector between the two main approaches.
+            addLocalPolyline(
+                out,
+                new double[]{24.0, 22.0, 20.0, 22.0, 24.0},
+                new double[]{-6.0, -3.0, 0.0, 3.0, 6.0},
+                scale, outwardX, outwardZ, tangentX, tangentZ, Type.SECRET
             );
         }
     }
