@@ -17,7 +17,7 @@ repositories {
 
 sourceSets {
     main {
-        java.setSrcDirs(["../arenaSystem_client-0.2.10 sources"])
+        java.setSrcDirs(["../arenaSystem_client-0.2.16 sources"])
         java.include("**/*.java")
         resources.setSrcDirs(["../arenaSystem_client-0.2.10 sources"])
         resources.exclude("**/*.java")
@@ -51,5 +51,5 @@ java {
 }
 
 tasks.named('jar') {
-    archiveFileName = "arenaSystem_client-${project.version}.jar"
+    archiveFileName = "ArenaSystem_Client-${project.version}.jar"
 }
