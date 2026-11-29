@@ -15,11 +15,19 @@ repositories {
     mavenCentral()
 }
 
+sourceSets {
+    main {
+        java.setSrcDirs(["../arenaSystem_client-0.2.10 sources"])
+        resources.setSrcDirs(["../arenaSystem_client-0.2.10 sources"])
+        resources.exclude("**/*.java")
+    }
+}
+
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
-    implementation include("com.google.code.gson:gson:2.13.2")
+    implementation "com.google.code.gson:gson:2.13.2"
 }
 
 processResources {
@@ -42,6 +50,6 @@ java {
 }
 
 tasks.named('jar') {
-    archiveFileName = "ArenaSystem_Client-${project.version}.jar"
+    archiveFileName = "arenaSystem_client-${project.version}.jar"
     from("LICENSE") { rename { "${it}_${project.base.archivesName.get()}" } }
 }
