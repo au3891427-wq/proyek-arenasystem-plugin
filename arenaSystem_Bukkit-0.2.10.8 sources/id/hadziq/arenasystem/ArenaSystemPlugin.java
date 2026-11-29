@@ -261,7 +261,7 @@ public final class ArenaSystemPlugin extends JavaPlugin implements Listener {
         this.relicCarrierMovementTask = Bukkit.getScheduler()
             .runTaskTimer(this, this::enforceRelicCarrierMovement, 1L, 1L);
         this.loadArenas();
-        this.getLogger().info("ArenaSystem 0.2.10.9 aktif. Arena siap: " + this.arenas.size());
+        this.getLogger().info("ArenaSystem 0.2.10.10 aktif. Arena siap: " + this.arenas.size());
         if (this.getConfig().getBoolean("updates.enabled", true)) {
             this.updateNotifier = new PluginUpdateNotifier(this);
             this.updateNotifier.start();
