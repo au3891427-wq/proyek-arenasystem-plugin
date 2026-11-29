@@ -19,29 +19,43 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      - name: Find Gradle Project Directory
+        id: find-project
+        run: |
+          # Mencari file build.gradle atau build.gradle.kts di seluruh repo
+          BUILD_FILE=$(find . -maxdepth 4 \( -name "build.gradle" -o -name "build.gradle.kts" \) | head -n 1)
+          
+          if [ -z "$BUILD_FILE" ]; then
+            echo "ERROR: File build.gradle tidak ditemukan di folder mana pun!"
+            exit 1
+          fi
+          
+          PROJECT_DIR=$(dirname "$BUILD_FILE")
+          echo "Proyek Gradle ditemukan di: $PROJECT_DIR"
+          echo "dir=$PROJECT_DIR" >> $GITHUB_OUTPUT
+          
+          if [ -f "$PROJECT_DIR/gradlew" ]; then
+            echo "has_wrapper=true" >> $GITHUB_OUTPUT
+          else
+            echo "has_wrapper=false" >> $GITHUB_OUTPUT
+          fi
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '21' # Ubah ke '17' jika untuk Minecraft 1.20.4 ke bawah
 
-      - name: Check Gradle Wrapper
-        id: check-wrapper
-        run: |
-          if [ -f "./gradlew" ]; then
-            echo "exists=true" >> $GITHUB_OUTPUT
-          else
-            echo "exists=false" >> $GITHUB_OUTPUT
-          fi
-
-      - name: Setup Gradle (Deteksi wrapper atau pakai versi current)
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: ${{ steps.check-wrapper.outputs.exists == 'true' && 'wrapper' || 'current' }}
+          gradle-version: ${{ steps.find-project.outputs.has_wrapper == 'true' && 'wrapper' || 'current' }}
+          gradle-root-directory: ${{ steps.find-project.outputs.dir }}
 
       - name: Build Mod
+        working-directory: ${{ steps.find-project.outputs.dir }}
         run: |
-          if [ "${{ steps.check-wrapper.outputs.exists }}" == "true" ]; then
+          if [ "${{ steps.find-project.outputs.has_wrapper }}" == "true" ]; then
             chmod +x gradlew
             ./gradlew build
           else
@@ -53,6 +67,6 @@ jobs:
         with:
           name: fabric-mod-jar
           path: |
-            build/libs/*.jar
-            !build/libs/*-sources.jar
-            !build/libs/*-dev.jar
+            ${{ steps.find-project.outputs.dir }}/build/libs/*.jar
+            !${{ steps.find-project.outputs.dir }}/build/libs/*-sources.jar
+            !${{ steps.find-project.outputs.dir }}/build/libs/*-dev.jar
