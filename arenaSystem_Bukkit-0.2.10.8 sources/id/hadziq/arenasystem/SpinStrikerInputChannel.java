@@ -19,6 +19,7 @@ import org.bukkit.inventory.EquipmentSlot;
  */
 final class SpinStrikerInputChannel implements PluginMessageListener, Listener {
     static final String CHANNEL = "arenasystem:spinstriker_input";
+    static final String COOLDOWN_CHANNEL = "arenasystem:spinstriker_offhand_cooldown";
     private static final int INPUT_USE_HELD_SKILL = 1;
     private static final int INPUT_MAIN_HAND = 0;
     private static final int INPUT_OFF_HAND = 1;
@@ -30,6 +31,7 @@ final class SpinStrikerInputChannel implements PluginMessageListener, Listener {
     SpinStrikerInputChannel(ArenaSystemPlugin plugin) {
         this.plugin = plugin;
         plugin.getServer().getMessenger().registerIncomingPluginChannel(plugin, CHANNEL, this);
+        plugin.getServer().getMessenger().registerOutgoingPluginChannel(plugin, COOLDOWN_CHANNEL);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
     }
 
@@ -76,6 +78,7 @@ final class SpinStrikerInputChannel implements PluginMessageListener, Listener {
 
     void unregister() {
         this.plugin.getServer().getMessenger().unregisterIncomingPluginChannel(this.plugin, CHANNEL);
+        this.plugin.getServer().getMessenger().unregisterOutgoingPluginChannel(this.plugin, COOLDOWN_CHANNEL);
         HandlerList.unregisterAll(this);
         this.lastInputAtNanos.clear();
     }

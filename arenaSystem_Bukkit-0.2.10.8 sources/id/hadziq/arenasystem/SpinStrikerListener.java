@@ -109,7 +109,7 @@ final class SpinStrikerListener implements Listener {
     }
 
     private static ItemStack createThrowingDiskVisual() {
-        ItemStack item = new ItemStack(Material.PAPER);
+        ItemStack item = new ItemStack(Material.MUSIC_DISC_5);
         applyThrowingDiskModel(item);
         return item;
     }
@@ -288,6 +288,12 @@ final class SpinStrikerListener implements Listener {
         }
 
         this.throwReadyAt.put(player.getUniqueId(), now + THROW_DELAY_MILLIS);
+        if (sourceHand == EquipmentSlot.OFF_HAND) {
+            byte[] payload = java.nio.ByteBuffer.allocate(Integer.BYTES)
+                .putInt((int) Math.ceil(THROW_DELAY_MILLIS / 50.0))
+                .array();
+            player.sendPluginMessage(this.plugin, SpinStrikerInputChannel.COOLDOWN_CHANNEL, payload);
+        }
         Vector direction = player.getEyeLocation().getDirection().normalize();
         Vector velocity = direction.multiply(0.78 * speedMultiplier);
         this.spawnProjectile(
