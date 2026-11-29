@@ -3,7 +3,7 @@ name: Build ArenaSystem Bukkit
 on:
   push:
     branches:
-      - work/spinstriker-client-input-0.2.10.12
+      - work/spinstriker-client-input-0.2.10.11
     paths:
       - "arenaSystem_Bukkit-0.2.10.8 sources/**"
       - ".github/workflows/build-arenasystem-bukkit.yml"
