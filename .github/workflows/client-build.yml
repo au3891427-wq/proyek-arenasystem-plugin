@@ -1,0 +1,58 @@
+name: Build Fabric Mod
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21' # Ubah ke '17' jika untuk Minecraft 1.20.4 ke bawah
+
+      - name: Check Gradle Wrapper
+        id: check-wrapper
+        run: |
+          if [ -f "./gradlew" ]; then
+            echo "exists=true" >> $GITHUB_OUTPUT
+          else
+            echo "exists=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Setup Gradle (Otomatis deteksi wrapper atau pakai terbaru)
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ steps.check-wrapper.outputs.exists == 'true' && 'wrapper' || 'latest' }}
+
+      - name: Build Mod
+        run: |
+          if [ "${{ steps.check-wrapper.outputs.exists }}" == "true" ]; then
+            chmod +x gradlew
+            ./gradlew build
+          else
+            gradle build
+          fi
+
+      - name: Upload Mod JAR Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fabric-mod-jar
+          path: |
+            build/libs/*.jar
+            !build/libs/*-sources.jar
+            !build/libs/*-dev.jar
