@@ -4,10 +4,12 @@ on:
   push:
     paths:
       - "ArenaSystemClient/**"
+      - "arenaSystem_client-0.2.10 sources/**"
       - ".github/workflows/build-arenasystem-client.yml"
   pull_request:
     paths:
       - "ArenaSystemClient/**"
+      - "arenaSystem_client-0.2.10 sources/**"
       - ".github/workflows/build-arenasystem-client.yml"
   workflow_dispatch:
 
@@ -47,5 +49,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: arenasystem-client
-          path: ArenaSystemClient/build/libs/ArenaSystem_Client-*.jar
+          path: ArenaSystemClient/build/libs/arenaSystem_client-*.jar
           if-no-files-found: error
