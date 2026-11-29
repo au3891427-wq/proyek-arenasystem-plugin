@@ -27,7 +27,7 @@ verified updater, existing class-skill inputs, Assassin offhand input, and keybi
 SpinStriker item use is initiated only by the rebindable client skill-item key. The client sends a semantic
 `arenasystem:spinstriker_input` packet and does not invoke vanilla item use for SpinStriker items.
 The key sends a semantic client-to-server input packet on arenasystem:spinstriker_input when the server supports it.
-The Paper plugin validates the current held item and match before activating a SpinStriker ability. The key also
+The Paper plugin validates the current held item and match before activating a SpinStriker ability; the client sends no vanilla use-item interaction for these items. The key also
 retains vanilla item-use compatibility for other ArenaSystem classes and older server builds.
 
 ## Build
