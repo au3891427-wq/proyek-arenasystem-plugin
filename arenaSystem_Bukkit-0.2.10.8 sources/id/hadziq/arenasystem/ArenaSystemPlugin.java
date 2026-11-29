@@ -261,7 +261,7 @@ public final class ArenaSystemPlugin extends JavaPlugin implements Listener {
         this.relicCarrierMovementTask = Bukkit.getScheduler()
             .runTaskTimer(this, this::enforceRelicCarrierMovement, 1L, 1L);
         this.loadArenas();
-        this.getLogger().info("ArenaSystem 0.2.8.6 aktif. Arena siap: " + this.arenas.size());
+        this.getLogger().info("ArenaSystem 0.2.10.9 aktif. Arena siap: " + this.arenas.size());
         if (this.getConfig().getBoolean("updates.enabled", true)) {
             this.updateNotifier = new PluginUpdateNotifier(this);
             this.updateNotifier.start();
@@ -4174,7 +4174,7 @@ public final class ArenaSystemPlugin extends JavaPlugin implements Listener {
                             "archer_pinning_shot",
                             ChatColor.YELLOW + "Pinning Shot",
                             "Panah berikutnya memperlambat lawan 2,5 detik",
-                            "Persiapan 10 detik | Cooldown 18 detik setelah panah dilepaskan"
+                            "Persiapan 15 detik | Cooldown 18 detik setelah panah dilepaskan"
                         )
                     );
                 break;
@@ -4430,7 +4430,7 @@ public final class ArenaSystemPlugin extends JavaPlugin implements Listener {
                             "demoman_dynamite",
                             ChatColor.RED + "Dynamite Burst",
                             "Luncurkan tiga bom menyebar satu per satu",
-                            "Maksimum 4,8 damage per bom | Knockback rendah | Jeda 0,2 detik | Cooldown: 10 detik"
+                            "Maksimum 5,2 damage per bom | Knockback rendah | Jeda 0,2 detik | Cooldown: 10 detik"
                         )
                     );
                 player.getInventory()
