@@ -178,10 +178,14 @@ final class SpinStrikerListener implements Listener {
             return;
         }
 
+        ItemStack[] storage = player.getInventory().getStorageContents();
+        int sourceSlot = -1;
         ItemStack source = null;
-        for (ItemStack candidate : player.getInventory().getStorageContents()) {
+        for (int slot = 0; slot < storage.length; slot++) {
+            ItemStack candidate = storage[slot];
             if ("disk_thrower".equals(this.readItemId(candidate))
                 && this.readDeployedUntil(candidate) == null) {
+                sourceSlot = slot;
                 source = candidate;
                 break;
             }
@@ -205,6 +209,7 @@ final class SpinStrikerListener implements Listener {
         );
         deployedDisk.setItemMeta(deployedMeta);
 
+        player.getInventory().setItem(sourceSlot, null);
         player.getInventory().setItemInOffHand(deployedDisk);
         this.deployedOffhandExpiresAt.put(playerId, deploymentExpiry);
         this.sendCooldown(player, SpinStrikerInputChannel.COOLDOWN_OFFHAND_DEPLOY, OFFHAND_DEPLOY_DURATION_MILLIS);
@@ -739,9 +744,6 @@ final class SpinStrikerListener implements Listener {
                 owner.getInventory().setItemInOffHand(disk);
                 return;
             }
-            if (deploymentExpiry != null) {
-                return;
-            }
         }
         if (slot >= 0 && slot < owner.getInventory().getSize()) {
             ItemStack existing = owner.getInventory().getItem(slot);
@@ -749,13 +751,6 @@ final class SpinStrikerListener implements Listener {
                 owner.getInventory().setItem(slot, disk);
                 return;
             }
-            if (deploymentExpiry != null) {
-                return;
-            }
-        }
-
-        if (deploymentExpiry != null) {
-            return;
         }
         Map<Integer, ItemStack> leftovers = owner.getInventory().addItem(disk);
         for (ItemStack leftover : leftovers.values()) {
