@@ -391,6 +391,9 @@ final class SpinStrikerListener implements Listener {
                 || state == null
                 || !state.arenaName.equalsIgnoreCase(projectile.arenaName())
                 || !projectile.display().isValid()) {
+                if (owner != null) {
+                    this.restoreReturnedDisk(projectile, owner);
+                }
                 projectile.display().remove();
                 projectileIterator.remove();
                 continue;
