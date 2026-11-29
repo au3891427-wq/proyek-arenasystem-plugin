@@ -15,6 +15,7 @@ import org.bukkit.plugin.messaging.PluginMessageListener;
 
 /**
  * Receives client-owned class keybind input from the ArenaSystem Fabric mod.
+ * This is the sole server ingress for primary, secondary, Assassin off-hand, and Sniper aim-lock inputs.
  * Wire format must match SkillInputProtocol on the client:
  * magic (4-byte big-endian), version (1 byte), action (1 byte).
  */
