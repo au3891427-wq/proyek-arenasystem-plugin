@@ -45,6 +45,11 @@ final class ArenaGenerator {
         if (relicRush) {
             clearRelicSpawnHeadroom(arena, terrain, edits, teamCount);
             clearRelicLaneHeadroom(world, arena, terrain, edits, teamCount);
+            // Rebuild corridor walls after headroom cleanup; cleanup clears a 5x5 volume.
+            buildRelicCorridorWalls(
+                world, arena, terrain, edits,
+                RelicRushRouteLayout.segments(teamCount, arena.spawnOffset, terrain.radius())
+            );
 
             // Build the shrine last so route cleanup cannot erase altar blocks.
             buildRelicShrine(world, arena, terrain, edits);
@@ -353,7 +358,6 @@ final class ArenaGenerator {
         for (RelicRushRouteLayout.Segment segment : segments) {
             paintRelicSegment(world, arena, terrain, edits, segment);
         }
-        buildRelicCorridorWalls(world, arena, terrain, edits, segments);
     }
 
     private static void buildRelicCorridorWalls(
