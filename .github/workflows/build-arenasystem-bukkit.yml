@@ -33,5 +33,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: arenaSystem_Bukkit-0.2.10.11
-          path: "arenaSystem_Bukkit-0.2.10.8 sources/target/arenaSystem_Bukkit-0.2.10.9.jar"
+          path: "arenaSystem_Bukkit-0.2.10.8 sources/target/arenaSystem_Bukkit-*.jar"
           if-no-files-found: error
