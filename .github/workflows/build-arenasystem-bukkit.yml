@@ -3,7 +3,7 @@ name: Build ArenaSystem Bukkit
 on:
   push:
     branches:
-      - work/spinstriker-balancing-0.2.10.9
+      - work/spinstriker-client-input-0.2.10.11
     paths:
       - "arenaSystem_Bukkit-0.2.10.8 sources/**"
       - ".github/workflows/build-arenasystem-bukkit.yml"
@@ -32,6 +32,6 @@ jobs:
       - name: Upload plugin JAR
         uses: actions/upload-artifact@v4
         with:
-          name: arenaSystem_Bukkit-0.2.10.9
+          name: arenaSystem_Bukkit-0.2.10.11
           path: "arenaSystem_Bukkit-0.2.10.8 sources/target/arenaSystem_Bukkit-0.2.10.9.jar"
           if-no-files-found: error
