@@ -133,7 +133,7 @@ final class UpdateService {
                         throw new IOException("Installed mod origin is not a JAR file: " + targetFilename);
                     }
 
-                    Path destination = modsDirectory.resolve("ArenaSystem_Client-" + remoteVersion + ".jar")
+                    Path destination = modsDirectory.resolve("arenaSystem_client-" + remoteVersion + ".jar")
                         .toAbsolutePath()
                         .normalize();
                     if (!destination.getParent().equals(modsDirectory)) {
@@ -280,7 +280,7 @@ final class UpdateService {
     }
 
     private static String releaseAssetName(String version) {
-        return "ArenaSystem_Client-" + version + ".jar";
+        return "arenaSystem_client-" + version + ".jar";
     }
 
     private static URI helperAssetUri(String version) {
