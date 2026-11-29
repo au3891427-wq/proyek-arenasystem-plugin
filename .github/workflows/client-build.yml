@@ -34,10 +34,10 @@ jobs:
             echo "exists=false" >> $GITHUB_OUTPUT
           fi
 
-      - name: Setup Gradle (Otomatis deteksi wrapper atau pakai terbaru)
-        uses: gradle/actions/setup-gradle@v4
+      - name: Setup Gradle (Deteksi wrapper atau pakai versi current)
+        uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: ${{ steps.check-wrapper.outputs.exists == 'true' && 'wrapper' || 'latest' }}
+          gradle-version: ${{ steps.check-wrapper.outputs.exists == 'true' && 'wrapper' || 'current' }}
 
       - name: Build Mod
         run: |
