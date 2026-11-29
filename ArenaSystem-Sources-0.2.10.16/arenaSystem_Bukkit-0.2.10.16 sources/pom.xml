@@ -6,7 +6,7 @@
 
     <groupId>id.hadziq</groupId>
     <artifactId>arena-system</artifactId>
-    <version>0.2.10.16</version>
+    <version>0.3.0</version>
     <packaging>jar</packaging>
     <name>ArenaSystem</name>
     <description>ArenaSystem Bukkit plugin for Paper 26.3.</description>
