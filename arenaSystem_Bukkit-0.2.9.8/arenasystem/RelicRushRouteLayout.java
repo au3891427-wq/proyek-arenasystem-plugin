@@ -140,6 +140,30 @@ final class RelicRushRouteLayout {
         }
     }
 
+    /**
+     * Cells in a 5x5 aperture around a real spawn entrance or altar gate must never
+     * receive corridor boundary walls. This prevents route-end caps from sealing gates.
+     */
+    static boolean isGateOpening(int x, int z, int teamCount, int spawnOffset) {
+        for (String team : RelicTeamLayout.teamNames(teamCount)) {
+            int[] gate = RelicTeamLayout.sanctumGate(team, teamCount, spawnOffset);
+            if (withinOpening(x, z, gate[0], gate[1])) {
+                return true;
+            }
+        }
+
+        for (Point gate : altarAccessPoints()) {
+            if (withinOpening(x, z, gate.x(), gate.z())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean withinOpening(int x, int z, int centerX, int centerZ) {
+        return Math.abs(x - centerX) <= 2 && Math.abs(z - centerZ) <= 2;
+    }
+
     static List<Point> altarAccessPoints() {
         return List.of(
             new Point(0, -7),

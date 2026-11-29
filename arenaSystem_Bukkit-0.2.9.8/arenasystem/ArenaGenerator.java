@@ -48,7 +48,8 @@ final class ArenaGenerator {
             // Rebuild corridor walls after headroom cleanup; cleanup clears a 5x5 volume.
             buildRelicCorridorWalls(
                 world, arena, terrain, edits,
-                RelicRushRouteLayout.segments(teamCount, arena.spawnOffset, terrain.radius())
+                RelicRushRouteLayout.segments(teamCount, arena.spawnOffset, terrain.radius()),
+                teamCount, arena.spawnOffset
             );
 
             // Build the shrine last so route cleanup cannot erase altar blocks.
@@ -362,7 +363,7 @@ final class ArenaGenerator {
 
     private static void buildRelicCorridorWalls(
         World world, ArenaData arena, TerrainProfile terrain, Map<BlockPos, BlockEdit> edits,
-        List<RelicRushRouteLayout.Segment> segments
+        List<RelicRushRouteLayout.Segment> segments, int teamCount, int spawnOffset
     ) {
         Set<Long> walkable = new HashSet<>();
         for (RelicRushRouteLayout.Segment segment : segments) {
@@ -395,7 +396,8 @@ final class ArenaGenerator {
                 int wallZ = z + direction[1];
                 if (Math.abs(wallX) <= terrain.radius() - 1
                     && Math.abs(wallZ) <= terrain.radius() - 1
-                    && !walkable.contains(routeCellKey(wallX, wallZ))) {
+                    && !walkable.contains(routeCellKey(wallX, wallZ))
+                    && !RelicRushRouteLayout.isGateOpening(wallX, wallZ, teamCount, spawnOffset)) {
                     boundary.add(routeCellKey(wallX, wallZ));
                 }
             }

@@ -16,6 +16,7 @@ public final class TestRelicTeamLayout {
         verifyTacticalRouteNetworks();
         verifySanctumGateAlignment();
         verifyAltarGateAccess();
+        verifyGateOpenings();
         verifyRouteInputBounds();
         System.out.println("Relic Rush team layout, secret links, and connected route geometry tests passed.");
     }
@@ -194,6 +195,32 @@ public final class TestRelicTeamLayout {
             if (!cells.contains(key(gate.x(), gate.z()))
                 || !multiTeamCells.contains(key(gate.x(), gate.z()))) {
                 throw new AssertionError("main route network does not reach altar gate " + gate);
+            }
+        }
+    }
+
+    private static void verifyGateOpenings() {
+        for (int teamCount = 2; teamCount <= 4; teamCount++) {
+            for (String team : RelicTeamLayout.teamNames(teamCount)) {
+                int[] gate = RelicTeamLayout.sanctumGate(team, teamCount, 48);
+                if (!RelicRushRouteLayout.isGateOpening(gate[0], gate[1], teamCount, 48)
+                    || !RelicRushRouteLayout.isGateOpening(gate[0] + 2, gate[1], teamCount, 48)
+                    || !RelicRushRouteLayout.isGateOpening(gate[0], gate[1] - 2, teamCount, 48)) {
+                    throw new AssertionError(teamCount + "-team " + team + " spawn gate aperture is closed");
+                }
+                if (RelicRushRouteLayout.isGateOpening(gate[0] + 3, gate[1], teamCount, 48)) {
+                    throw new AssertionError("spawn gate aperture is wider than the intended 5 blocks");
+                }
+            }
+
+            for (RelicRushRouteLayout.Point gate : RelicRushRouteLayout.altarAccessPoints()) {
+                if (!RelicRushRouteLayout.isGateOpening(gate.x(), gate.z(), teamCount, 48)
+                    || !RelicRushRouteLayout.isGateOpening(gate.x(), gate.z() + 2, teamCount, 48)) {
+                    throw new AssertionError(teamCount + "-team altar gate aperture is closed");
+                }
+                if (RelicRushRouteLayout.isGateOpening(gate.x() + 3, gate.z(), teamCount, 48)) {
+                    throw new AssertionError("altar gate aperture is wider than the intended 5 blocks");
+                }
             }
         }
     }
