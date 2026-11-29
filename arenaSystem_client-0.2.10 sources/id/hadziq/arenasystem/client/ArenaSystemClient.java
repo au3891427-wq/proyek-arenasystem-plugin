@@ -19,6 +19,7 @@ public final class ArenaSystemClient implements ClientModInitializer {
         KeybindChordConfig.load();
         CompanionHandshakeClient.initialize();
         SkillInputClient.initialize();
+        SpinStrikerInputClient.initialize();
         AssassinOffhandCooldownClient.initialize();
         AssassinOffhandInputClient.initialize();
         ArenaSystemKeybinds.initialize();
