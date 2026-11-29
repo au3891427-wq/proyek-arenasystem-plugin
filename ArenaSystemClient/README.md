@@ -36,7 +36,7 @@ Requires JDK 25 and Gradle 9.8.0.
 
 Run: gradle --no-daemon clean build
 
-Output: build/libs/arenaSystem_client-<version>.jar.
+Output: build/libs/arenaSystem_client-<version>.jar. The updater and release workflow use this exact filename.
 
 Fabric API is a required runtime dependency. The build compiles against Fabric API
 0.166.2+26.3, and the mod declares fabric-api as a required dependency.
