@@ -18,6 +18,7 @@ repositories {
 sourceSets {
     main {
         java.setSrcDirs(["../arenaSystem_client-0.2.10 sources"])
+        java.include("**/*.java")
         resources.setSrcDirs(["../arenaSystem_client-0.2.10 sources"])
         resources.exclude("**/*.java")
     }
